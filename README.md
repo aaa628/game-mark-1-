@@ -32,6 +32,8 @@ Inventory: drag to move, **right-drag** to move half a stack, **shift-click** to
 
 ## Features
 
+- **Graphics**: HDR rendering with multisampling, bloom, film-style colour grading (eye adaptation, split toning, vignette, grain), sky-driven image-based lighting and reflections, 4K shadows on Ultra, normal-mapped terrain, rocks with seamless texturing and moss, pine trees built from translucent needle branches, per-tree colour variation, and wind-blown grass and foliage. Pick Low/Medium/High/Ultra on the title screen or in the pause menu.
+
 - **Island world**: 800 m procedural island with rolling hills, a sandy coastline, an animated ocean with shoreline foam, freshwater ponds, dense pine/oak forests, boulder fields, and a dirt ring road lined with junk piles, barrels and crates.
 - **Day/night cycle**: moving sun and moon, real-time shadows, distance fog, warm sunsets, stars and clouds. Nights are dark enough that you'll want a torch or a campfire.
 - **Vitals**: health, hunger, thirst and warmth. Body temperature depends on time of day, clothing, being wet, campfires and shelter. Also bleeding, food poisoning, drowning, fall damage and burns.
@@ -48,7 +50,9 @@ Inventory: drag to move, **right-drag** to move half a stack, **shift-click** to
 ```
 index.html, style.css   UI shell and HUD styling
 lib/three.module.js     three.js r160 (MIT)
+lib/addons/             three.js post-processing addons (MIT)
 js/main.js              boot + main loop
+js/post.js              post-processing (bloom, grading, tone mapping)
 js/textures.js          procedural tileable textures + normal maps
 js/terrain.js           heightfield, splat-blended terrain shader, ponds, road
 js/sky.js               sky dome, sun/moon, fog, day-night, water shader

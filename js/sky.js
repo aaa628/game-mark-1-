@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import G from './game.js';
 import { ponds, SEA } from './terrain.js';
 import { clamp, lerp, smoothstep } from './noise.js';
+import { sunUniforms } from './models.js';
 
 const C = (r, g, b) => new THREE.Color(r, g, b);
 function lerpC(out, a, b, t) { out.r = lerp(a.r, b.r, t); out.g = lerp(a.g, b.g, t); out.b = lerp(a.b, b.b, t); return out; }
@@ -12,7 +13,7 @@ const PAL = {
   night: { zen: C(0.004, 0.006, 0.016), hor: C(0.012, 0.016, 0.03), fog: C(0.008, 0.01, 0.018) },
   twilight: { zen: C(0.03, 0.04, 0.12), hor: C(0.28, 0.16, 0.18), fog: C(0.12, 0.08, 0.1) },
   sunset: { zen: C(0.16, 0.26, 0.55), hor: C(0.95, 0.5, 0.26), fog: C(0.7, 0.45, 0.3) },
-  day: { zen: C(0.2, 0.42, 0.85), hor: C(0.62, 0.74, 0.88), fog: C(0.62, 0.7, 0.78) },
+  day: { zen: C(0.1, 0.28, 0.72), hor: C(0.5, 0.63, 0.8), fog: C(0.55, 0.63, 0.72) },
 };
 
 const skyVert = `
@@ -143,9 +144,10 @@ export class Sky {
     // lights
     const sun = this.sun = new THREE.DirectionalLight(0xffffff, 3);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    this.shadowRes = G.settings.quality === 'ultra' ? 4096 : G.settings.quality === 'low' ? 1024 : 2048;
+    sun.shadow.mapSize.set(this.shadowRes, this.shadowRes);
     const sc = sun.shadow.camera;
-    sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 1; sc.far = 400;
+    sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 1; sc.far = 400;
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = 0.05;
     scene.add(sun); scene.add(sun.target);
@@ -190,6 +192,27 @@ export class Sky {
       scene.add(mesh);
     }
     this._c = new THREE.Color();
+  }
+
+  updateEnv() {
+    const R = G.renderer;
+    if (!this.pmrem) {
+      this.pmrem = new THREE.PMREMGenerator(R);
+      this.envScene = new THREE.Scene();
+      this.envDome = new THREE.Mesh(this.dome.geometry, this.dome.material);
+      this.envScene.add(this.envDome);
+      // a dark ground disc so reflections below the horizon aren't sky-coloured
+      this.envGround = new THREE.Mesh(new THREE.CircleGeometry(700, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+      this.envGround.position.y = -20;
+      this.envScene.add(this.envGround);
+    }
+    this.envGround.material.color.copy(this.hemi.groundColor).multiplyScalar(0.5 + this.daylight * 0.5);
+    const prevTarget = R.getRenderTarget();
+    const rt = this.pmrem.fromScene(this.envScene, 0, 1, 1500);
+    R.setRenderTarget(prevTarget);
+    if (this.envRT) this.envRT.dispose();
+    this.envRT = rt;
+    G.scene.environment = rt.texture;
   }
 
   makeWaterMat(level, amp, foam) {
@@ -270,11 +293,14 @@ export class Sky {
     }
     this.hemi.color.copy(zen).lerp(new THREE.Color(0.6, 0.7, 0.9), 0.4);
     this.hemi.groundColor.setRGB(0.3, 0.26, 0.2).multiplyScalar(0.3 + day * 0.7);
-    this.hemi.intensity = 0.03 + 1.05 * day + 0.25 * sunset;
+    // most ambient light now comes from the sky environment map; the hemisphere fills the rest
+    this.hemi.intensity = 0.02 + 0.45 * day + 0.15 * sunset;
+    sunUniforms.uSunDir.value.copy(this.sunDir.y > -0.05 ? this.sunDir : this.moonDir);
+    sunUniforms.uSunCol.value.copy(this.sun.color).multiplyScalar(this.sun.intensity / 3.4);
 
     // shadow camera follows the focus point, snapped to texels to avoid shimmering
     const L = this.lightDir;
-    const texel = 140 / 2048;
+    const texel = 120 / this.shadowRes;
     const up = Math.abs(L.y) > 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
     const right = new THREE.Vector3().crossVectors(up, L).normalize();
     const up2 = new THREE.Vector3().crossVectors(L, right).normalize();
@@ -307,6 +333,9 @@ export class Sky {
       else u.uTorch.value = 0;
     }
     this.dome.position.copy(G.camera.position);
+    // refresh image-based lighting from the current sky every few seconds
+    this._envT = (this._envT ?? 99) + dt;
+    if (this._envT > 3 || this._envForce) { this._envT = 0; this._envForce = false; this.updateEnv(); }
     this.sea.position.x = Math.round(G.camera.position.x / 10) * 10;
     this.sea.position.z = Math.round(G.camera.position.z / 10) * 10;
   }

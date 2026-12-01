@@ -66,7 +66,7 @@ export class ViewModel {
     const add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
     const handle = (len, r = 0.018) => add(new THREE.CylinderGeometry(r, r * 1.15, len, 8).translate(0, len / 2 - 0.08, 0), MAT.woodgrain);
     switch (id) {
-      case 'rock': { const m = add(this._rock || (this._rock = rockGeo(5, 2, 0.3)), MAT.rock, 0, 0.035, -0.02); m.scale.set(0.068, 0.06, 0.064); break; }
+      case 'rock': { const m = add(this._rock || (this._rock = rockGeo(5, 2, 0.3)), MAT.rockPlain, 0, 0.035, -0.02); m.scale.set(0.068, 0.06, 0.064); break; }
       case 'torch': {
         handle(0.5, 0.02);
         add(new THREE.CylinderGeometry(0.032, 0.026, 0.1, 8), MAT.burlap, 0, 0.4, 0);
@@ -81,13 +81,13 @@ export class ViewModel {
       }
       case 'stone_hatchet': case 'metal_hatchet': {
         handle(0.52);
-        if (id === 'stone_hatchet') { const h = add(this._rock || (this._rock = rockGeo(5, 2, 0.3)), MAT.rock, -0.035, 0.4, 0); h.scale.set(0.075, 0.05, 0.035); add(new THREE.CylinderGeometry(0.026, 0.026, 0.06, 8), MAT.rope, 0, 0.4, 0); }
+        if (id === 'stone_hatchet') { const h = add(this._rock || (this._rock = rockGeo(5, 2, 0.3)), MAT.rockPlain, -0.035, 0.4, 0); h.scale.set(0.075, 0.05, 0.035); add(new THREE.CylinderGeometry(0.026, 0.026, 0.06, 8), MAT.rope, 0, 0.4, 0); }
         else { add(new THREE.BoxGeometry(0.13, 0.1, 0.012), MAT.metalLight, -0.07, 0.4, 0); add(new THREE.BoxGeometry(0.04, 0.05, 0.03), MAT.metalDark, 0, 0.4, 0); }
         break;
       }
       case 'stone_pickaxe': case 'metal_pickaxe': {
         handle(0.55);
-        const mat = id === 'stone_pickaxe' ? MAT.rock : MAT.metalLight;
+        const mat = id === 'stone_pickaxe' ? MAT.rockPlain : MAT.metalLight;
         add(new THREE.ConeGeometry(0.025, 0.2, 6), mat, -0.1, 0.43, 0, 0, 0, Math.PI / 2 + 0.25);
         add(new THREE.ConeGeometry(0.025, 0.16, 6), mat, 0.09, 0.43, 0, 0, 0, -Math.PI / 2 - 0.25);
         add(new THREE.CylinderGeometry(0.028, 0.028, 0.06, 8), id === 'stone_pickaxe' ? MAT.rope : MAT.metalDark, 0, 0.43, 0);

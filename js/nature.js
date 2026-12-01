@@ -185,6 +185,13 @@ export class Nature {
     pines.forEach((t, i) => { t.idx = i; });
     oaks.forEach((t, i) => { t.idx = i; });
     for (const t of this.trees) this.spawnTree(t);
+    // per-instance colour variation so forests don't look cloned
+    const col = new THREE.Color();
+    const tint = (mesh, n, seed, fn) => { const r = mulberry32(seed); for (let i = 0; i < n; i++) { fn(col, r); mesh.setColorAt(i, col); } if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; };
+    tint(this.pineFol, pines.length, 11, (c, r) => { const k = 0.8 + r() * 0.3; c.setRGB(k * (0.85 + r() * 0.2), k * (0.95 + r() * 0.1), k * (0.8 + r() * 0.15)); });
+    tint(this.oakFol, oaks.length, 12, (c, r) => { const k = 0.7 + r() * 0.3, y = r(); c.setRGB(k * (0.85 + y * 0.3), k * (0.92 + y * 0.08), k * 0.78); });
+    tint(this.pineTrunk, pines.length, 13, (c, r) => c.setScalar(0.8 + r() * 0.35));
+    tint(this.oakTrunk, oaks.length, 14, (c, r) => c.setRGB(0.85 + r() * 0.3, 0.85 + r() * 0.25, 0.8 + r() * 0.25));
 
     this.stoneGeo = rockGeo(3, 2, 0.28); this.metalGeo = rockGeo(8, 2, 0.32);
     const stones = this.nodes.filter(n => n.kind === 'stone'), metals = this.nodes.filter(n => n.kind === 'metal');
@@ -212,6 +219,10 @@ export class Nature {
 
     this.bushMesh = this.inst(crossedPlanes(1.8, 1.4, 3, -0.1), MAT.bush, this.bushes.length, false);
     this.bushes.forEach((b, i) => setInst(this.bushMesh, i, b.x, b.y, b.z, b.rot, b.s));
+    tint(this.bushMesh, this.bushes.length, 15, (c, r) => { const k = 0.75 + r() * 0.35, y = r(); c.setRGB(k * (0.8 + y * 0.4), k, k * 0.8); });
+    tint(this.boulderMesh, this.boulders.length, 16, (c, r) => { const k = 0.62 + r() * 0.28; c.setRGB(k, k * 0.97, k * 0.92); });
+    tint(this.stoneMesh, Math.max(1, this.nodes.filter(n => n.kind === 'stone').length), 17, (c, r) => c.setScalar(0.62 + r() * 0.2));
+    tint(this.metalMesh, Math.max(1, this.nodes.filter(n => n.kind === 'metal').length), 18, (c, r) => c.setScalar(0.7 + r() * 0.2));
 
     // barrels
     const barrelGeo = new THREE.CylinderGeometry(0.4, 0.4, 1.05, 16, 1);
@@ -279,8 +290,9 @@ export class Nature {
   }
 
   buildGrass() {
-    const N = 11000;
-    this.grassMesh = new THREE.InstancedMesh(crossedPlanes(0.7, 0.38, 3), MAT.grass, N);
+    const N = G.settings.quality === 'low' ? 6000 : G.settings.quality === 'medium' ? 11000 : G.settings.quality === 'ultra' ? 22000 : 16000;
+    this.grassMesh = new THREE.InstancedMesh(crossedPlanes(0.7, 0.4, 3), MAT.grass, N);
+    this.grassMesh.setColorAt(0, new THREE.Color(1, 1, 1));
     this.grassMesh.receiveShadow = true;
     this.grassMesh.frustumCulled = false;
     this.grassMesh.count = 0;
@@ -291,7 +303,9 @@ export class Nature {
     if (Math.hypot(px - this.grassCenter.x, pz - this.grassCenter.y) < 6) return;
     this.grassCenter.set(px, pz);
     const T = G.terrain;
-    const R = 42, sp = 0.8;
+    const max0 = this.grassMesh.instanceMatrix.count;
+    const R = 44, sp = max0 > 15000 ? 0.62 : max0 > 9000 ? 0.72 : 0.9;
+    const gc = this._gc || (this._gc = new THREE.Color());
     let n = 0;
     const max = this.grassMesh.instanceMatrix.count;
     const i0 = Math.floor((px - R) / sp), i1 = Math.floor((px + R) / sp);
@@ -309,10 +323,14 @@ export class Nature {
       const s = 0.6 + hash2(i, j, 74) * 0.55;
       dummy.position.set(x, h - 0.04, z); dummy.rotation.set(0, h1 * 30, 0); dummy.scale.set(s, s * (0.8 + h1 * 0.5), s);
       dummy.updateMatrix();
+      const dry = hash2(Math.floor(x / 9), Math.floor(z / 9), 75);
+      gc.setRGB(0.85 + dry * 0.35 + h1 * 0.1, 0.88 + h1 * 0.2, 0.75 + dry * 0.1);
+      this.grassMesh.setColorAt(n, gc);
       this.grassMesh.setMatrixAt(n++, dummy.matrix);
     }
     this.grassMesh.count = n;
     this.grassMesh.instanceMatrix.needsUpdate = true;
+    if (this.grassMesh.instanceColor) this.grassMesh.instanceColor.needsUpdate = true;
   }
 
   buildMarkers() {

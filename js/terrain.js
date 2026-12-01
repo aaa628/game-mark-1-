@@ -226,6 +226,10 @@ export class Terrain {
       sh.uniforms.tSand = { value: TEX.sand };
       sh.uniforms.tDirt = { value: TEX.dirt };
       sh.uniforms.tRock = { value: TEX.rock.map };
+      sh.uniforms.tGrassN = { value: TEX.grassN };
+      sh.uniforms.tSandN = { value: TEX.sandN };
+      sh.uniforms.tDirtN = { value: TEX.dirtN };
+      sh.uniforms.tRockN = { value: TEX.rock.normal };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec4 splat; varying vec4 vSplat; varying vec3 vWPos; varying vec3 vWNrm;`)
@@ -234,6 +238,7 @@ export class Terrain {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
           uniform sampler2D tGrass; uniform sampler2D tSand; uniform sampler2D tDirt; uniform sampler2D tRock;
+          uniform sampler2D tGrassN; uniform sampler2D tSandN; uniform sampler2D tDirtN; uniform sampler2D tRockN;
           varying vec4 vSplat; varying vec3 vWPos; varying vec3 vWNrm;
           vec3 dual(sampler2D t, vec2 uv){ return mix(texture2D(t, uv).rgb, texture2D(t, uv*0.21 + vec2(0.37,0.11)).rgb, 0.38); }`)
         .replace('#include <map_fragment>', `
@@ -250,6 +255,19 @@ export class Terrain {
           float wet = 1.0 - smoothstep(0.1, 0.9, vWPos.y);
           tcol *= 1.0 - wet * 0.35 * sw.y;
           diffuseColor.rgb *= tcol;
+        `)
+        .replace('#include <normal_fragment_maps>', `
+          vec3 tnA = texture2D(tGrassN, tuv).xyz * sw.x + texture2D(tSandN, tuv * 0.8).xyz * sw.y + texture2D(tDirtN, tuv).xyz * sw.z
+            + (texture2D(tRockN, vWPos.zy * 0.11).xyz * bw.x + texture2D(tRockN, vWPos.xz * 0.11).xyz * bw.y + texture2D(tRockN, vWPos.xy * 0.11).xyz * bw.z) * sw.w;
+          vec3 tnv = tnA * 2.0 - 1.0;
+          float distF = 1.0 - smoothstep(25.0, 90.0, length(vWPos - cameraPosition));
+          vec3 wn = normalize(vWNrm);
+          vec3 Tw = normalize(vec3(1.0, 0.0, 0.0) - wn * wn.x);
+          vec3 Bw = normalize(cross(Tw, wn));
+          vec3 pw = normalize(wn + (Tw * tnv.x + Bw * tnv.y) * 0.9 * distF);
+          normal = normalize((viewMatrix * vec4(pw, 0.0)).xyz);
+          // micro shadowing in crevices of the detail texture
+          diffuseColor.rgb *= mix(1.0, 0.82 + 0.18 * tnv.z, distF);
         `);
     };
     const mesh = new THREE.Mesh(geo, mat);

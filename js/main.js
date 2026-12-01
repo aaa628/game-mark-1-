@@ -16,6 +16,7 @@ import { HUD } from './hud.js';
 import { UI } from './ui.js';
 import { Inventory, Crafting } from './inventory.js';
 import audio from './audio.js';
+import { Post } from './post.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -29,16 +30,51 @@ function loadSettings() {
   try {
     const s = JSON.parse(localStorage.getItem('washed-ashore-settings') || 'null');
     if (s) Object.assign(G.settings, s);
+    if (!QUALITIES.includes(G.settings.quality)) G.settings.quality = 'high';
   } catch (e) { /* storage unavailable */ }
 }
 function saveSettings() {
   try { localStorage.setItem('washed-ashore-settings', JSON.stringify(G.settings)); } catch (e) { /* ignore */ }
 }
 
+const QUALITIES = ['low', 'medium', 'high', 'ultra'];
+function pixelRatioFor(q) {
+  return Math.min(devicePixelRatio, q === 'ultra' ? 2 : q === 'high' ? 1.5 : 1);
+}
+
+// Exponential-squared distance fog (more natural falloff than linear) for every material
+function installFog() {
+  THREE.ShaderChunk.fog_fragment = `
+  #ifdef USE_FOG
+    #ifdef FOG_EXP2
+      float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+    #else
+      float fdn = max( vFogDepth - fogNear, 0.0 ) / max( fogFar - fogNear, 1.0 );
+      float fogFactor = 1.0 - exp( - fdn * fdn * 3.2 - fdn * 0.5 );
+    #endif
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+  #endif`;
+}
+
+function applyQuality(q) {
+  G.settings.quality = q;
+  G.renderer.setPixelRatio(pixelRatioFor(q));
+  G.renderer.setSize(innerWidth, innerHeight);
+  if (G.post) { G.post.bloom.enabled = q === 'high' || q === 'ultra'; G.post.resize(); }
+  const res = q === 'ultra' ? 4096 : q === 'low' ? 1024 : 2048;
+  const sun = G.sky.sun;
+  if (sun.shadow.mapSize.x !== res) {
+    sun.shadow.mapSize.set(res, res);
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    G.sky.shadowRes = res;
+  }
+}
+
 async function boot() {
   loadSettings();
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.setPixelRatio(pixelRatioFor(G.settings.quality));
+  installFog();
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -72,6 +108,8 @@ async function boot() {
   G.player = new Player();
   G.vm = new ViewModel();
   G.vmScene = G.vm.scene; G.vmCamera = G.vm.camera;
+  G.post = new Post();
+  G.post.bloom.enabled = G.settings.quality === 'high' || G.settings.quality === 'ultra';
   G.hud = new HUD();
   G.ui = new UI();
 
@@ -147,8 +185,18 @@ function bindMenus() {
   bind('#set-view', 'viewDist', v => Math.round(v * 100) + '%');
   bind('#set-shadows', 'shadows', v => (v ? 'On' : 'Off'));
   $('#help-btn').onclick = () => $('#help-panel').classList.toggle('hidden');
+  for (const id of ['#set-quality', '#start-quality']) {
+    const sel = $(id);
+    sel.value = G.settings.quality;
+    sel.addEventListener('change', () => {
+      applyQuality(sel.value);
+      for (const o of ['#set-quality', '#start-quality']) $(o).value = sel.value;
+      saveSettings();
+    });
+  }
   window.addEventListener('resize', () => {
     G.renderer.setSize(innerWidth, innerHeight);
+    if (G.post) G.post.resize();
     G.camera.aspect = innerWidth / innerHeight;
     G.camera.updateProjectionMatrix();
   });
@@ -201,11 +249,14 @@ function loop() {
     f.near = 0.5; f.far = 22;
   }
   const R = G.renderer;
-  R.clear();
-  R.render(G.scene, G.camera);
-  if (!G.dead && G.started) {
-    R.clearDepth();
-    R.render(G.vmScene, G.vmCamera);
+  if (G.settings.quality === 'low') {
+    R.toneMappingExposure = 1.0;
+    R.setRenderTarget(null);
+    R.clear();
+    R.render(G.scene, G.camera);
+    if (!G.dead && G.started) { R.clearDepth(); R.render(G.vmScene, G.vmCamera); }
+  } else {
+    G.post.render(dt);
   }
   fpsN++; fpsT += dt;
   if (fpsT > 1) { $('#fps').textContent = `${Math.round(fpsN / fpsT)} fps`; fpsN = 0; fpsT = 0; }

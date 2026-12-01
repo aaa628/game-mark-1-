@@ -12,6 +12,7 @@ const G = {
   invOpen: false,
   dead: false,
   settings: {
+    quality: 'high',
     sensitivity: 1.0,
     volume: 0.8,
     shadows: true,

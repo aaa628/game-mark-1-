@@ -84,34 +84,54 @@ export function rockGeo(seed = 1, detail = 2, rough = 0.25) {
 }
 
 export function pineGeos() {
-  const trunk = new THREE.CylinderGeometry(0.09, 0.33, 11.5, 9, 4);
-  trunk.translate(0, 5.75, 0);
-  const uvT = trunk.attributes.uv; for (let i = 0; i < uvT.count; i++) uvT.setXY(i, uvT.getX(i) * 2, uvT.getY(i) * 5);
-  const cones = [];
-  for (let k = 0; k < 6; k++) {
-    const r = 2.7 - k * 0.38, h = 3.0 - k * 0.12;
-    const c = new THREE.ConeGeometry(r, h, 13, 3, true);
-    const p = c.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const a = Math.atan2(z, x);
-      const rr = Math.hypot(x, z);
-      const jit = 1 + (hash2(Math.round(a * 20), k, 3) - 0.5) * 0.35;
-      const droop = y < -h / 2 + 0.01 ? -0.35 * hash2(Math.round(a * 20), k, 5) : 0;
-      p.setXYZ(i, Math.cos(a) * rr * jit, y + droop, Math.sin(a) * rr * jit);
-    }
-    c.computeVertexNormals();
-    c.translate(0, 3.0 + k * 1.5 + h / 2 - 0.4, 0);
-    const uv = c.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 1.5);
-    cones.push(c);
+  const trunk = new THREE.CylinderGeometry(0.06, 0.33, 12, 10, 8);
+  const tp = trunk.attributes.position;
+  for (let i = 0; i < tp.count; i++) {
+    const y = tp.getY(i) + 6;
+    const flare = 1 + Math.max(0, 0.8 - y) * 0.55; // root flare
+    const wob = 1 + Math.sin(y * 1.7) * 0.03;
+    tp.setXYZ(i, tp.getX(i) * flare * wob, tp.getY(i), tp.getZ(i) * flare * wob);
   }
-  const fol = mergeGeos(cones);
-  // soften normals outward so lighting looks volumetric
+  trunk.computeVertexNormals();
+  trunk.translate(0, 6, 0);
+  const uvT = trunk.attributes.uv; for (let i = 0; i < uvT.count; i++) uvT.setXY(i, uvT.getX(i) * 2, uvT.getY(i) * 5);
+  const rng = mulberry32(77);
+  const cards = [];
+  const N = 11;
+  for (let k = 0; k < N; k++) {
+    const h = 2.1 + k * 0.92 + (rng() - 0.5) * 0.25;
+    const hn = (h - 2) / 10.5;
+    const L = 0.55 + 2.7 * Math.pow(1 - hn, 1.15);
+    const count = 6 + (k % 2);
+    for (let b = 0; b < count; b++) {
+      const ang = b / count * Math.PI * 2 + k * 0.73 + (rng() - 0.5) * 0.5;
+      const droop = 0.18 + 0.32 * (1 - hn) + (rng() - 0.5) * 0.1;
+      for (const tilt of [-0.45, 0.6]) {
+        const p = new THREE.PlaneGeometry(L, L * 0.5 + 0.35);
+        p.translate(L / 2 - 0.05, 0, 0);
+        p.rotateX(tilt + Math.PI / 2 * 0.0 + (rng() - 0.5) * 0.3);
+        p.rotateX(Math.PI / 2);
+        p.rotateZ(-droop);
+        p.rotateY(ang);
+        p.translate(0, h, 0);
+        cards.push(p);
+      }
+    }
+  }
+  // crown
+  for (let i = 0; i < 3; i++) {
+    const p = new THREE.PlaneGeometry(1.5, 0.7);
+    p.translate(0.75, 0, 0); p.rotateZ(Math.PI / 2); p.rotateY(i / 3 * Math.PI);
+    p.translate(0, 11.2, 0);
+    cards.push(p);
+  }
+  const fol = mergeGeos(cards);
   const pp = fol.attributes.position, nn = fol.attributes.normal;
   for (let i = 0; i < pp.count; i++) {
-    const x = pp.getX(i), y = pp.getY(i) - 6, z = pp.getZ(i);
-    const l = Math.hypot(x, y * 0.4, z) || 1;
-    nn.setXYZ(i, nn.getX(i) * 0.5 + x / l * 0.5, nn.getY(i) * 0.5 + 0.35, nn.getZ(i) * 0.5 + z / l * 0.5);
+    const x = pp.getX(i), z = pp.getZ(i);
+    const l = Math.hypot(x, z) || 1;
+    const v = new THREE.Vector3(x / l * 0.8, 0.6, z / l * 0.8).normalize();
+    nn.setXYZ(i, v.x, v.y, v.z);
   }
   return { trunk, foliage: fol };
 }
@@ -170,29 +190,73 @@ export function crossedPlanes(w, h, count = 3, y0 = 0) {
   return g;
 }
 
-export function addWind(mat, amp, base = 0) {
+// Sun direction/colour shared with foliage + rock shaders (updated by the sky each frame)
+export const sunUniforms = { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) } };
+
+// Foliage: wind sway, two-sided lighting with authored normals, sun translucency, optional
+// darkening toward the base (cheap ambient occlusion for grass and bushes).
+export function addWind(mat, amp, base = 0, opts = {}) {
+  const trans = opts.trans ?? 0.45, ao = opts.ao ?? 0;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uWind = windUniform;
+    sh.uniforms.uSunDir = sunUniforms.uSunDir;
+    sh.uniforms.uSunCol = sunUniforms.uSunCol;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uWind;')
+      .replace('#include <common>', '#include <common>\nuniform float uWind;\nvarying float vHgt;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vec3 ipw = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
       #else
         vec3 ipw = vec3(modelMatrix[3][0], modelMatrix[3][1], modelMatrix[3][2]);
       #endif
+      vHgt = position.y;
       float swa = max(position.y - ${base.toFixed(2)}, 0.0) * ${amp.toFixed(4)};
-      transformed.x += sin(uWind * 1.6 + ipw.x * 0.35 + ipw.z * 0.21 + position.y * 0.3) * swa;
-      transformed.z += cos(uWind * 1.25 + ipw.z * 0.31 + ipw.x * 0.1) * swa * 0.7;`);
+      float gust = 0.7 + 0.3 * sin(uWind * 0.37 + ipw.x * 0.05);
+      transformed.x += (sin(uWind * 1.6 + ipw.x * 0.35 + ipw.z * 0.21 + position.y * 0.3) + 0.35 * sin(uWind * 4.1 + position.x * 2.0)) * swa * gust;
+      transformed.z += cos(uWind * 1.25 + ipw.z * 0.31 + ipw.x * 0.1) * swa * 0.7 * gust;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSunDir; uniform vec3 uSunCol; varying float vHgt;')
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      normal = normalize(vNormal);`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      ${ao > 0 ? `diffuseColor.rgb *= mix(${(1 - ao).toFixed(2)}, 1.08, clamp(vMapUv.y * 1.3, 0.0, 1.0));` : ''}`)
+      .replace('#include <opaque_fragment>', `
+      vec3 sunV = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
+      float tr = pow(max(dot(normalize(-vViewPosition), sunV), 0.0), 5.0);
+      outgoingLight += diffuseColor.rgb * uSunCol * tr * ${trans.toFixed(2)};
+      #include <opaque_fragment>`);
   };
-  const prev = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => `fol${amp}_${base}_${trans}_${ao}`;
+  return mat;
+}
+
+// Rocks: tri-planar texturing (no stretching on any instance scale) + moss on upward faces
+export function rockify(mat, scale = 0.35, moss = 1) {
   mat.onBeforeCompile = (sh) => {
-    prev(sh);
-    // foliage cards: keep the authored (outward) normal on both faces so back faces are not black
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-      normal = normalize(vNormal);`);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRW; varying vec3 vRN;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      vec4 rw = vec4(transformed, 1.0); vec3 rn = objectNormal;
+      #ifdef USE_INSTANCING
+        rw = instanceMatrix * rw; rn = mat3(instanceMatrix) * rn;
+      #endif
+      vRW = (modelMatrix * rw).xyz; vRN = normalize(mat3(modelMatrix) * rn);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRW; varying vec3 vRN;')
+      .replace('#include <map_fragment>', `
+      vec3 bw = pow(abs(vRN), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
+      float sc = ${scale.toFixed(3)};
+      vec3 tc = texture2D(map, vRW.zy * sc).rgb * bw.x + texture2D(map, vRW.xz * sc).rgb * bw.y + texture2D(map, vRW.xy * sc).rgb * bw.z;
+      float nz = texture2D(map, vRW.xz * 0.07 + 0.3).g * 0.6 + texture2D(map, vRW.xz * 0.9).g * 0.4;
+      float moss = smoothstep(0.55, 0.95, vRN.y + (nz - 0.4) * 1.4) * ${moss.toFixed(2)};
+      vec3 mossC = mix(vec3(0.05, 0.065, 0.025), vec3(0.15, 0.18, 0.07), nz);
+      tc = mix(tc, mossC, moss);
+      tc *= mix(0.72, 1.0, smoothstep(-0.6, 0.3, vRN.y)); // darker undersides
+      diffuseColor.rgb *= tc;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor, 1.0, moss);`);
   };
-  mat.customProgramCacheKey = () => 'wind' + amp + '_' + base;
+  mat.customProgramCacheKey = () => `rock${scale}_${moss}`;
   return mat;
 }
 
@@ -200,14 +264,15 @@ export const MAT = {};
 export function buildMaterials() {
   const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0 }, o));
   MAT.bark = std({ map: TEX.bark.map, normalMap: TEX.bark.normal, roughness: 0.95 });
-  MAT.pine = addWind(std({ map: TEX.pine, side: THREE.DoubleSide, roughness: 0.85 }), 0.012, 3);
-  MAT.leaves = addWind(std({ map: TEX.leaves, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), 0.014, 3);
-  MAT.bush = addWind(std({ map: TEX.leaves, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), 0.06, 0);
-  MAT.hemp = addWind(std({ map: TEX.hemp, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), 0.06, 0);
-  MAT.grass = addWind(new THREE.MeshLambertMaterial({ map: TEX.grassBlades, alphaTest: 0.4, side: THREE.DoubleSide }), 0.18, 0);
-  MAT.rock = std({ map: TEX.rock.map, normalMap: TEX.rock.normal, roughness: 0.92 });
-  MAT.stoneNode = std({ map: TEX.oreStone.map, normalMap: TEX.oreStone.normal, roughness: 0.9 });
-  MAT.metalNode = std({ map: TEX.oreMetal.map, normalMap: TEX.oreMetal.normal, roughness: 0.6, metalness: 0.25 });
+  MAT.pine = addWind(std({ map: TEX.pineFrond, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 }), 0.012, 3, { trans: 0.5 });
+  MAT.leaves = addWind(std({ map: TEX.leaves, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), 0.014, 3, { trans: 0.6 });
+  MAT.bush = addWind(std({ map: TEX.leaves, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), 0.06, 0, { trans: 0.5, ao: 0.45 });
+  MAT.hemp = addWind(std({ map: TEX.hemp, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), 0.06, 0, { trans: 0.5, ao: 0.4 });
+  MAT.grass = addWind(new THREE.MeshStandardMaterial({ map: TEX.grassBlades, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.95 }), 0.18, 0, { trans: 0.35, ao: 0.55 });
+  MAT.rock = rockify(std({ color: 0x8c8780, map: TEX.rock.map, normalMap: TEX.rock.normal, roughness: 0.92 }), 0.22, 1);
+  MAT.rockPlain = std({ map: TEX.rock.map, normalMap: TEX.rock.normal, roughness: 0.92 });
+  MAT.stoneNode = rockify(std({ color: 0xa09a92, map: TEX.oreStone.map, normalMap: TEX.oreStone.normal, roughness: 0.9 }), 0.45, 0.7);
+  MAT.metalNode = rockify(std({ map: TEX.oreMetal.map, normalMap: TEX.oreMetal.normal, roughness: 0.6, metalness: 0.25 }), 0.45, 0.35);
   MAT.barrelRed = std({ map: TEX.barrelRed.map, normalMap: TEX.barrelRed.normal, roughness: 0.6, metalness: 0.4 });
   MAT.barrelBlue = std({ map: TEX.barrelBlue.map, normalMap: TEX.barrelBlue.normal, roughness: 0.6, metalness: 0.4 });
   MAT.crate = std({ map: TEX.crate.map, normalMap: TEX.crate.normal, roughness: 0.85 });

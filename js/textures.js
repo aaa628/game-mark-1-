@@ -179,7 +179,7 @@ function rockPixels(size, seed, tint = [1, 1, 1], base = 0.38) {
   return pixels(size, (u, v, x, y, o) => {
     const n = N.fbm(u, v, 4, 6) * 0.5 + 0.5;
     const c = Math.abs(C.fbm(u, v, 6, 4));
-    const crack = (1 - smoothstep(0.0, 0.04, c)) * 0.45;
+    const crack = (1 - smoothstep(0.0, 0.035, c)) * 0.18;
     const strata = D.fbmXY(u, v, 2, 12, 3) * 0.5 + 0.5;
     const f = hash2(x, y, seed);
     let t = base + n * 0.35 + strata * 0.12 + f * 0.06 - crack * 0.28;
@@ -247,6 +247,43 @@ function genPineNeedles() {
   return tex(p.canvas);
 }
 
+function genPineFrond() {
+  const W = 256, H = 128;
+  const c = mkCanvas(W, H); const ctx = c.getContext('2d');
+  const rng = mulberry32(57);
+  ctx.lineCap = 'round';
+  const twig = (x0, y0, len, ang, w, depth) => {
+    const pts = [];
+    const steps = 24;
+    let x = x0, y = y0, a = ang;
+    for (let i = 0; i <= steps; i++) { pts.push([x, y, i / steps]); a += (rng() - 0.5) * 0.06; x += Math.cos(a) * len / steps; y += Math.sin(a) * len / steps; }
+    // needles
+    for (const [px, py, t] of pts) {
+      const nl = (1 - t * 0.6) * (depth ? 9 : 13);
+      for (let k = 0; k < (depth ? 5 : 8); k++) {
+        const side = k % 2 ? 1 : -1;
+        const na = ang + side * (0.55 + rng() * 0.5) + 0.15;
+        const s = rng();
+        ctx.strokeStyle = rgb(18 + s * 30 + t * 25, 42 + s * 45 + t * 35, 18 + s * 18);
+        ctx.lineWidth = 1 + rng() * 0.8;
+        const l = nl * (0.6 + rng() * 0.5);
+        const ox = px + (rng() - 0.5) * 3, oy = py + (rng() - 0.5) * 3;
+        ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + Math.cos(na) * l, oy + Math.sin(na) * l); ctx.stroke();
+      }
+    }
+    ctx.strokeStyle = '#3a2a18'; ctx.lineWidth = w;
+    ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.stroke();
+    return pts;
+  };
+  const main = twig(2, H / 2, W - 14, 0, 3.5, 0);
+  for (let i = 3; i < main.length - 3; i += 2) {
+    const [px, py, t] = main[i];
+    const side = (i / 2) % 2 ? 1 : -1;
+    twig(px, py, (1 - t) * 70 + 15, side * (0.7 + rng() * 0.3), 1.6, 1);
+  }
+  return tex(c, { repeat: false });
+}
+
 function genLeafCard() {
   const size = 256;
   const c = mkCanvas(size); const ctx = c.getContext('2d');
@@ -264,8 +301,8 @@ function genLeafCard() {
     const len = 9 + rng() * 9;
     ctx.save(); ctx.translate(x, y); ctx.rotate(rng() * Math.PI * 2);
     const g = ctx.createLinearGradient(-len, 0, len, 0);
-    g.addColorStop(0, rgb(30 + s * 30, 70 + s * 50, 20 + s * 15));
-    g.addColorStop(1, rgb(60 + s * 50, 110 + s * 60, 30 + s * 20));
+    g.addColorStop(0, rgb(28 + s * 25, 52 + s * 35, 18 + s * 12));
+    g.addColorStop(1, rgb(62 + s * 40, 88 + s * 40, 30 + s * 18));
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.ellipse(0, 0, len, len * 0.45, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(20,40,10,0.5)'; ctx.lineWidth = 0.8;
@@ -609,12 +646,18 @@ export async function generateTextures(progress) {
     ['furWolf', () => genFur([0.3, 0.3, 0.3], [0.55, 0.53, 0.5], 183)],
     ['furBear', () => genFur([0.13, 0.08, 0.05], [0.28, 0.18, 0.11], 184)],
     ['burlap', genBurlap], ['skin', genSkin], ['xmark', genXMark], ['glint', genGlint],
-    ['soft', genSoft], ['blueprint', genBlueprint], ['flame', genFlame], ['grassBlades', genGrassBlades],
+    ['soft', genSoft], ['blueprint', genBlueprint], ['flame', genFlame], ['grassBlades', genGrassBlades], ['pineFrond', genPineFrond],
   ];
   for (let i = 0; i < steps.length; i++) {
     const [k, fn] = steps[i];
     TEX[k] = fn();
     if (progress) progress((i + 1) / steps.length, k);
+    await new Promise(r => setTimeout(r, 0));
+  }
+  // detail normal maps for the terrain layers, derived from their albedo
+  for (const [k, st] of [['grass', 2.5], ['sand', 1.6], ['dirt', 3.5]]) {
+    const cv = TEX[k].image;
+    TEX[k + 'N'] = tex(normalFromHeight(heightFromCanvas(cv), cv.width, st), { srgb: false });
     await new Promise(r => setTimeout(r, 0));
   }
   return TEX;
