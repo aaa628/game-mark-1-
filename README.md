@@ -1,0 +1,67 @@
+# Washed Ashore
+
+A first-person survival game inspired by *Rust*, running directly in the browser. It uses [three.js](https://threejs.org), which is included in `lib/` so the game needs no build step and no network access. Every texture, model and sound is generated procedurally at load time.
+
+## Play
+
+ES modules have to be served over HTTP, so opening `index.html` from disk won't work. From the repo root:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000>. Any static host works too, for example GitHub Pages with "deploy from branch" pointed at the repo root.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| `W A S D` | Move |
+| `Shift` | Sprint |
+| `Space` | Jump / swim up |
+| `C` | Crouch (hold); also swim down |
+| `E` | Interact: pick up, loot, open doors, drink |
+| `Tab` | Inventory & crafting |
+| `1`–`6` / mouse wheel | Select hotbar slot |
+| `Left click` | Use / attack / place |
+| `Right click` | Draw bow / aim spear; **hold** with Building Plan or Hammer for the radial wheel |
+| `R` | Rotate building piece / deployable |
+| `Esc` | Pause & settings |
+
+Inventory: drag to move, **right-drag** to move half a stack, **shift-click** to quick-move, **double-click** to use or wear, and drag outside the panels to drop. The item panel has a split slider and drop buttons.
+
+## Features
+
+- **Island world**: 800 m procedural island with rolling hills, a sandy coastline, an animated ocean with shoreline foam, freshwater ponds, dense pine/oak forests, boulder fields, and a dirt ring road lined with junk piles, barrels and crates.
+- **Day/night cycle**: moving sun and moon, real-time shadows, distance fog, warm sunsets, stars and clouds. Nights are dark enough that you'll want a torch or a campfire.
+- **Vitals**: health, hunger, thirst and warmth. Body temperature depends on time of day, clothing, being wet, campfires and shelter. Also bleeding, food poisoning, drowning, fall damage and burns.
+- **Gathering**: trees give wood and ore nodes give stone and metal ore. Hit the **red X** on trees and the **glint** on rocks for double yield, with rising pitch on consecutive hits. Felled trees topple and crash. Hemp gives cloth, mushrooms are food, and smashing barrels and crates drops scrap and components.
+- **Crafting**: real-time queue with timers. Stone Hatchet, Stone Pickaxe, Camp Fire, Wooden Spear, Hunting Bow, Wooden Arrows, Bandage, Burlap clothing (headwrap, shirt, trousers, shoes), Building Plan, Hammer, Tool Cupboard, Furnace, Storage Box, Sleeping Bag, Torch, Rope, metal tools and water bottles.
+- **Building**: snapped blue/red previews for Foundations, Triangle Foundations, Walls, Doorways, Doors, Floors, Triangle Floors and Stairs, with support and stability checks. The Hammer upgrades twig to Wood, Stone or Sheet Metal (each looks different and is more durable), and can also repair, rotate and demolish. Structures outside a Tool Cupboard's range slowly decay.
+- **Deployables**: campfire (fuel, cooking, burning meat, light, warmth, keeps wolves away), furnace (smelts ore into metal fragments), tool cupboard, storage box, sleeping bag (respawn point).
+- **Wildlife**: deer and boar flee, boars sometimes fight back, and wolves (in packs) and bears hunt you. Harvest corpses for meat, leather and fat.
+- **Combat**: first-person hands and weapons with sway, bob and swing/draw animations. Arrows and thrown spears have drop, can stick in surfaces and be picked back up, and headshots and hit markers are supported.
+- **Audio**: fully synthesized with WebAudio. Footsteps per surface (grass, sand, dirt, rock, wood, stone, metal, water), chopping, stone hits, tree creaks and crashes, campfire crackle, bow and melee, animal calls, wind, ocean waves, birds, crickets and owls.
+
+## Code layout
+
+```
+index.html, style.css   UI shell and HUD styling
+lib/three.module.js     three.js r160 (MIT)
+js/main.js              boot + main loop
+js/textures.js          procedural tileable textures + normal maps
+js/terrain.js           heightfield, splat-blended terrain shader, ponds, road
+js/sky.js               sky dome, sun/moon, fog, day-night, water shader
+js/nature.js            trees, ore nodes, hemp, mushrooms, barrels, crates, grass
+js/physics.js           spatial-hash colliders, ray casts, character collision
+js/player.js            controller, vitals, interaction, tools & combat
+js/viewmodel.js         first-person hands and held items
+js/building.js          building pieces, upgrades, decay, deployables
+js/animals.js           wildlife models and AI
+js/inventory.js         inventory model and crafting queue
+js/ui.js                inventory/crafting/loot screen (drag & drop)
+js/hud.js               HUD, radial wheel, notifications
+js/effects.js           particles, dropped items, projectiles
+js/audio.js             synthesized sound effects and ambience
+js/items.js             item, recipe and loot definitions + icons
+```

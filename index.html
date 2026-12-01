@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Washed Ashore</title>
+  <meta name="description" content="A first-person survival game in the browser: gather, craft, build and survive the night on a wild island.">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./lib/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="game"></div>
+
+  <!-- ===================== HUD ===================== -->
+  <div id="hud">
+    <div id="vignette"></div>
+    <div id="cold-overlay"></div>
+    <div id="underwater"></div>
+    <div id="damage"></div>
+    <div id="crosshair"></div>
+    <div id="hitmarker"></div>
+    <div id="compass"><div id="compass-strip"></div><div id="compass-tick"></div></div>
+    <div id="clock"></div>
+    <div id="fps"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="target-info" class="hidden"></div>
+    <div id="toasts"></div>
+    <div id="craftq"></div>
+    <div id="status"></div>
+    <div id="vitals">
+      <div class="vital" id="v-health"><span class="ico">✚</span><div class="bar"><div class="fill"></div></div><span class="val"></span></div>
+      <div class="vital" id="v-hunger"><span class="ico">🍖</span><div class="bar"><div class="fill"></div></div><span class="val"></span></div>
+      <div class="vital" id="v-thirst"><span class="ico">💧</span><div class="bar"><div class="fill"></div></div><span class="val"></span></div>
+      <div class="vital" id="v-warmth"><span class="ico">🌡</span><div class="bar"><div class="fill"></div></div><span class="val"></span></div>
+    </div>
+    <div id="hotbar"></div>
+    <div id="radial" class="hidden"></div>
+  </div>
+
+  <!-- ===================== INVENTORY ===================== -->
+  <div id="inventory" class="hidden">
+    <div id="inv-craft" class="inv-panel"></div>
+    <div id="inv-center" class="inv-panel"></div>
+    <div id="inv-right" class="inv-panel"></div>
+    <div class="inv-hint">TAB / ESC to close · drag items outside the panels to drop them</div>
+  </div>
+
+  <!-- ===================== LOADING ===================== -->
+  <div id="loading" class="screen">
+    <div class="title">WASHED ASHORE</div>
+    <div id="load-bar"><div></div></div>
+    <div id="load-text">Loading…</div>
+  </div>
+
+  <!-- ===================== START ===================== -->
+  <div id="start-screen" class="screen hidden">
+    <div class="start-box">
+      <div class="title">WASHED ASHORE</div>
+      <div class="subtitle">You wake on a cold beach with a rock and a torch. Gather, craft, build, hunt and survive the night.</div>
+      <button id="wake-btn" class="btn huge">WAKE UP</button>
+      <div class="controls">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
+        <div><kbd>Shift</kbd> Sprint</div>
+        <div><kbd>Space</kbd> Jump / swim up</div>
+        <div><kbd>C</kbd> Crouch (hold)</div>
+        <div><kbd>E</kbd> Interact · loot · pick up · drink</div>
+        <div><kbd>Tab</kbd> Inventory &amp; crafting</div>
+        <div><kbd>1</kbd>–<kbd>6</kbd> / wheel: hotbar</div>
+        <div><kbd>LMB</kbd> Use / attack / place</div>
+        <div><kbd>RMB</kbd> Aim · draw bow · building wheel (hold)</div>
+        <div><kbd>R</kbd> Rotate building piece</div>
+        <div><kbd>Esc</kbd> Pause &amp; settings</div>
+      </div>
+      <div class="tips">
+        <b>Tips:</b> Hit the <span class="red">red X</span> on trees and the <span class="gold">glint</span> on ore rocks for bonus resources. Harvest hemp for cloth.
+        Craft a <i>Building Plan</i> and build before night, because it gets cold and dark. Cook meat at a campfire. Drink at freshwater ponds.
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== PAUSE ===================== -->
+  <div id="pause-menu" class="screen hidden">
+    <div class="start-box small">
+      <div class="title sm">PAUSED</div>
+      <button id="resume-btn" class="btn huge">RESUME</button>
+      <div class="settings">
+        <label>Mouse sensitivity <input id="set-sens" type="range" min="0.2" max="3" step="0.05"><span id="set-sens-val"></span></label>
+        <label>Volume <input id="set-vol" type="range" min="0" max="1" step="0.05"><span id="set-vol-val"></span></label>
+        <label>Field of view <input id="set-fov" type="range" min="60" max="100" step="1"><span id="set-fov-val"></span></label>
+        <label>View distance <input id="set-view" type="range" min="0.5" max="1.5" step="0.05"><span id="set-view-val"></span></label>
+        <label>Shadows <input id="set-shadows" type="checkbox"><span id="set-shadows-val"></span></label>
+      </div>
+      <button id="help-btn" class="btn">Controls</button>
+      <div id="help-panel" class="controls hidden">
+        <div><kbd>WASD</kbd> Move · <kbd>Shift</kbd> Sprint · <kbd>Space</kbd> Jump · <kbd>C</kbd> Crouch</div>
+        <div><kbd>E</kbd> Interact · <kbd>Tab</kbd> Inventory · <kbd>1-6</kbd> Hotbar · <kbd>R</kbd> Rotate</div>
+        <div><kbd>LMB</kbd> Use/attack · <kbd>RMB</kbd> Aim / radial wheel (hold, move mouse, release)</div>
+        <div>Inventory: drag to move, right-drag for half stack, shift-click quick move, drag outside to drop.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== DEATH ===================== -->
+  <div id="death-screen" class="screen hidden">
+    <div class="start-box small">
+      <div class="title red">YOU DIED</div>
+      <div id="death-cause" class="subtitle"></div>
+      <div class="subtitle muted">Your belongings were left in a backpack where you fell.</div>
+      <div id="respawn-list"></div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
