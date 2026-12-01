@@ -26,8 +26,8 @@ void main(){
 }`;
 
 class PSys {
-  constructor(n, additive) {
-    this.n = n; this.i = 0;
+  constructor(n, additive, opacity = 1) {
+    this.n = n; this.i = 0; this.opacity = opacity;
     this.pos = new Float32Array(n * 3); this.col = new Float32Array(n * 3);
     this.size = new Float32Array(n); this.alpha = new Float32Array(n);
     this.vel = new Float32Array(n * 3); this.life = new Float32Array(n); this.max = new Float32Array(n);
@@ -66,7 +66,7 @@ class PSys {
       this.vel[k] *= dr; this.vel[k + 1] *= dr; this.vel[k + 2] *= dr;
       this.pos[k] += this.vel[k] * dt; this.pos[k + 1] += this.vel[k + 1] * dt; this.pos[k + 2] += this.vel[k + 2] * dt;
       const t = Math.max(0, this.life[i] / this.max[i]);
-      this.alpha[i] = this.additive ? t : Math.min(1, t * 2);
+      this.alpha[i] = (this.additive ? t : Math.min(1, t * 2, (1 - t) * 6)) * this.opacity;
       this.size[i] = this.base[i] * (1 + this.grow[i] * (1 - t));
     }
     const a = this.geo.attributes;
@@ -78,7 +78,7 @@ export class Effects {
   constructor() {
     this.debris = new PSys(1500, false);
     this.glow = new PSys(1500, true);
-    this.smoke = new PSys(600, false);
+    this.smoke = new PSys(600, false, 0.32);
     this.drops = [];
     this.projectiles = [];
     this.iconMats = {};

@@ -317,7 +317,7 @@ export class Nature {
 
   buildMarkers() {
     const xm = new THREE.MeshBasicMaterial({ map: TEX.xmark, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide });
-    this.xMark = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), xm);
+    this.xMark = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), xm);
     this.xMark.visible = false;
     G.scene.add(this.xMark);
     const gm = new THREE.SpriteMaterial({ map: TEX.glint, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xffe6a0, transparent: true });
@@ -393,7 +393,7 @@ export class Nature {
     if (this.xTree && this.xTree !== t) { this.xTree.weak = null; this.xTree.streak = 0; }
     this.xTree = t;
     const base = Math.atan2(P.z - t.z, P.x - t.x);
-    if (!t.weak || weak) t.weak = { a: base + (Math.random() - 0.5) * 1.5, y: t.y + 0.8 + Math.random() * 0.9 };
+    if (!t.weak || weak) t.weak = { a: base + (Math.random() - 0.5) * 1.5, y: P.y + 0.95 + Math.random() * 0.6 };
     let amt = Math.max(1, Math.round(10 * tool.tree * (weak ? 2 : 1)));
     if (weak) { t.streak++; G.audio.play('weak_tree', { pos: point, pitch: 1 + Math.min(t.streak, 8) * 0.12 }); }
     else t.streak = 0;

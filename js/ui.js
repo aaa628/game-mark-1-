@@ -63,10 +63,6 @@ export class UI {
     window.addEventListener('mousemove', (e) => this.onMove(e));
     window.addEventListener('mouseup', (e) => this.onUp(e));
     this.root.addEventListener('contextmenu', (e) => e.preventDefault());
-    this.root.addEventListener('dblclick', (e) => {
-      const s = e.target.closest('.slot');
-      if (s) this.quickUse(s.dataset.c, +s.dataset.i);
-    });
     this.renderCraft();
   }
 
@@ -437,6 +433,13 @@ export class UI {
     this.drag = null;
     this.ghost.classList.add('hidden');
     if (!d.moved) {
+      const now = e.timeStamp;
+      if (this._lastClick && this._lastClick.c === d.c && this._lastClick.i === d.i && now - this._lastClick.t < 400 && !d.half) {
+        this._lastClick = null;
+        this.quickUse(d.c, d.i);
+        return;
+      }
+      this._lastClick = { c: d.c, i: d.i, t: now };
       this.selected = { c: d.c, i: d.i };
       G.audio.play('ui');
       this.refresh();

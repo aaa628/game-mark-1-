@@ -115,7 +115,7 @@ export class ViewModel {
         break;
       }
       case 'building_plan': {
-        const m = add(new THREE.BoxGeometry(0.26, 0.005, 0.2), [MAT.white, MAT.white, MAT.blueprint, MAT.white, MAT.white, MAT.white], 0, 0.02, -0.08);
+        const m = add(new THREE.BoxGeometry(0.2, 0.004, 0.15), [MAT.white, MAT.white, MAT.blueprint, MAT.white, MAT.white, MAT.white], 0, 0.02, -0.08);
         m.rotation.set(0.9, 0, 0.1);
         break;
       }
@@ -220,7 +220,7 @@ export class ViewModel {
     if (!id) { px = 0.24; py = -0.3; pz = -0.38; rx = -0.2; }
     if (id === 'rock') { px = 0.2; py = -0.2; pz = -0.45; rx = 0.0; }
     if (id === 'torch') { px = 0.27; py = -0.42; pz = -0.55; rx = -0.15; rz = 0.2; }
-    if (d && d.plan) { px = 0.06; py = -0.24; pz = -0.35; rx = 0.2; ry = 0.0; rz = 0; }
+    if (d && d.plan) { px = 0.16; py = -0.3; pz = -0.45; rx = 0.1; ry = -0.2; rz = 0; }
     if (id === 'wooden_spear') { px = 0.25; py = -0.35; pz = -0.4; rx = -0.9; ry = 0.15; }
     if (d && (d.food || d.med)) { px = 0.22; py = -0.24; pz = -0.38; rx = 0.1; }
     // sprint pose

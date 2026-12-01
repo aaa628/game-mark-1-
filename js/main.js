@@ -84,6 +84,7 @@ async function boot() {
   G.inv.changed();
   G.hud.refreshHotbar();
   G.vm.refresh();
+  G.player.wakeT = 3; // scenic title view; reset when waking up
 
   setLoad(0.95, 'Compiling shaders…'); await tick();
   G.sky.update(0, G.player.pos);
