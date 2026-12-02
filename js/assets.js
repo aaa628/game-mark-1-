@@ -73,7 +73,8 @@ export async function loadAssets(progress) {
   }
   for (const n of MODELS) {
     jobs.push(['model', n, async () => {
-      const g = await gl.loadAsync(`assets/models/${n}.glb`);
+      // .glb normally; self-contained .json glTF for static hosts that can't serve .glb
+      const g = await gl.loadAsync(`assets/models/${n}.glb`).catch(() => gl.loadAsync(`assets/models/${n}.json`));
       A.models[n] = processScene(g.scene, n.startsWith('rock_moss_set'));
     }]);
   }
