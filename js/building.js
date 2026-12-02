@@ -5,6 +5,7 @@ import G from './game.js';
 import { MAT, boxGeo, mergeGeos, rockGeo } from './models.js';
 import { TIERS, TIER_ORDER, ITEMS } from './items.js';
 import { makePoly, boxPoly, Physics } from './physics.js';
+import { A } from './assets.js';
 
 const SQ3 = Math.sqrt(3);
 const SHAPE = {
@@ -132,7 +133,7 @@ export class Building {
 
   pieceMesh(type, tier) {
     const d = PIECES[type];
-    const mat = d.door ? MAT.planks : TIER_MAT()[tier];
+    const mat = d.door ? MAT.door : TIER_MAT()[tier];
     const m = new THREE.Mesh(this.geo(type, d.shape), mat);
     m.castShadow = true; m.receiveShadow = true;
     return m;
@@ -561,9 +562,11 @@ export class Building {
     const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
     switch (type) {
       case 'campfire': {
-        const rg = this._smallRock || (this._smallRock = rockGeo(21, 1, 0.3));
-        for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; const m = add(rg, MAT.rock, Math.cos(a) * 0.55, 0.06, Math.sin(a) * 0.55); m.scale.set(0.16, 0.13, 0.14); m.rotation.y = a * 3; }
-        add(new THREE.CylinderGeometry(0.45, 0.45, 0.03, 14), MAT.ash, 0, 0.02, 0);
+        // photoscanned stone fire pit ring
+        const fp = A.models.stone_fire_pit;
+        const sc = 1.35 / Math.max(fp.size.x, fp.size.z);
+        for (const part of fp.parts) { const m = add(part.geometry, part.material); m.scale.setScalar(sc); }
+        add(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 14), MAT.ash, 0, 0.04, 0);
         for (let i = 0; i < 4; i++) {
           const l = add(new THREE.CylinderGeometry(0.055, 0.07, 0.8, 7), i % 2 ? MAT.bark : MAT.charcoal, 0, 0.18, 0);
           l.rotation.set(0.95, i * Math.PI / 2 + 0.3, 0);
@@ -582,7 +585,7 @@ export class Building {
         add(boxGeo(0.8, 1.7, 0.5, 1), MAT.planks, 0, 0.85, 0);
         add(boxGeo(0.74, 0.04, 0.46, 1), MAT.woodgrain, 0, 1.2, 0.05);
         for (let i = 0; i < 3; i++) { const t = add(new THREE.BoxGeometry(0.05, 0.4, 0.05), MAT.metalLight, -0.2 + i * 0.2, 1.45, 0.2); t.rotation.z = (i - 1) * 0.2; }
-        add(boxGeo(0.6, 0.3, 0.3, 1), MAT.crate, 0, 0.35, 0.12);
+        add(boxGeo(0.6, 0.3, 0.3, 1), MAT.door, 0, 0.35, 0.12);
         break;
       }
       case 'wood_box': add(boxGeo(1.1, 0.6, 0.62, 0.8), MAT.planks, 0, 0.3, 0); add(boxGeo(1.14, 0.06, 0.66, 1), MAT.woodgrain, 0, 0.6, 0); break;

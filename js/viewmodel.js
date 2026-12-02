@@ -4,6 +4,7 @@ import G from './game.js';
 import TEX from './textures.js';
 import { MAT, rockGeo } from './models.js';
 import { ITEMS } from './items.js';
+import { A } from './assets.js';
 import { lerp, clamp } from './noise.js';
 
 const ease = (t) => t * t * (3 - 2 * t);
@@ -64,9 +65,19 @@ export class ViewModel {
     const g = new THREE.Group();
     const d = ITEMS[id];
     const add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
+    // photoscanned prop: scaled to `size` along its longest axis, standing on y = yOff
+    const scan = (name, size, rotY = 0, yOff = -0.08, rx = 0, rz = 0) => {
+      const md = A.models[name];
+      const grp = new THREE.Group();
+      const sc = size / Math.max(md.size.x, md.size.y, md.size.z);
+      for (const p of md.parts) grp.add(new THREE.Mesh(p.geometry, p.material));
+      grp.scale.setScalar(sc); grp.rotation.set(rx, rotY, rz); grp.position.y = yOff;
+      g.add(grp);
+      return grp;
+    };
     const handle = (len, r = 0.018) => add(new THREE.CylinderGeometry(r, r * 1.15, len, 8).translate(0, len / 2 - 0.08, 0), MAT.woodgrain);
     switch (id) {
-      case 'rock': { const m = add(this._rock || (this._rock = rockGeo(5, 2, 0.3)), MAT.rockPlain, 0, 0.035, -0.02); m.scale.set(0.068, 0.06, 0.064); break; }
+      case 'rock': scan('stone_01', 0.15, 0.4, -0.01, 0.3); break;
       case 'torch': {
         handle(0.5, 0.02);
         add(new THREE.CylinderGeometry(0.032, 0.026, 0.1, 8), MAT.burlap, 0, 0.4, 0);
@@ -79,12 +90,8 @@ export class ViewModel {
         g.userData.flames = fl;
         break;
       }
-      case 'stone_hatchet': case 'metal_hatchet': {
-        handle(0.52);
-        if (id === 'stone_hatchet') { const h = add(this._rock || (this._rock = rockGeo(5, 2, 0.3)), MAT.rockPlain, -0.035, 0.4, 0); h.scale.set(0.075, 0.05, 0.035); add(new THREE.CylinderGeometry(0.026, 0.026, 0.06, 8), MAT.rope, 0, 0.4, 0); }
-        else { add(new THREE.BoxGeometry(0.13, 0.1, 0.012), MAT.metalLight, -0.07, 0.4, 0); add(new THREE.BoxGeometry(0.04, 0.05, 0.03), MAT.metalDark, 0, 0.4, 0); }
-        break;
-      }
+      case 'stone_hatchet': scan('wooden_axe', 0.5, Math.PI / 2, -0.14); break;
+      case 'metal_hatchet': scan('hatchet', 0.4, Math.PI / 2, -0.1); break;
       case 'stone_pickaxe': case 'metal_pickaxe': {
         handle(0.55);
         const mat = id === 'stone_pickaxe' ? MAT.rockPlain : MAT.metalLight;
@@ -119,11 +126,7 @@ export class ViewModel {
         m.rotation.set(0.9, 0, 0.1);
         break;
       }
-      case 'hammer': {
-        handle(0.42);
-        add(new THREE.BoxGeometry(0.16, 0.05, 0.05), MAT.metalDark, -0.02, 0.33, 0);
-        break;
-      }
+      case 'hammer': scan('wooden_hammer_01', 0.42, 0, -0.1); break;
       case 'raw_meat': case 'cooked_meat': case 'burnt_meat': {
         const m = add(new THREE.SphereGeometry(0.07, 10, 8), id === 'raw_meat' ? MAT.meatRaw : id === 'cooked_meat' ? MAT.meatCooked : MAT.charcoal, 0, 0.05, -0.02);
         m.scale.set(1.3, 0.8, 1); break;
@@ -173,6 +176,7 @@ export class ViewModel {
   update(dt) {
     const P = G.player;
     const d = P.heldDef();
+    this.scene.environment = G.scene.environment;
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
     // lighting mirrors the world
@@ -221,6 +225,7 @@ export class ViewModel {
     if (id === 'rock') { px = 0.2; py = -0.2; pz = -0.45; rx = 0.0; }
     if (id === 'torch') { px = 0.27; py = -0.42; pz = -0.55; rx = -0.15; rz = 0.2; }
     if (d && d.plan) { px = 0.16; py = -0.3; pz = -0.45; rx = 0.1; ry = -0.2; rz = 0; }
+    if (id === 'stone_hatchet' || id === 'metal_hatchet' || id === 'hammer') { px = 0.3; py = -0.36; pz = -0.55; rx = 0.05; ry = 0.1; rz = 0.12; }
     if (id === 'wooden_spear') { px = 0.25; py = -0.35; pz = -0.4; rx = -0.9; ry = 0.15; }
     if (d && (d.food || d.med)) { px = 0.22; py = -0.24; pz = -0.38; rx = 0.1; }
     // sprint pose

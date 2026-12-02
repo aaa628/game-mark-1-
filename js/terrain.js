@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import G from './game.js';
 import TEX from './textures.js';
+import { A } from './assets.js';
 import { Simplex2, mulberry32, clamp, lerp, smoothstep } from './noise.js';
 
 export const SIZE = 800;
@@ -222,14 +223,19 @@ export class Terrain {
 
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0 });
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.tGrass = { value: TEX.grass };
-      sh.uniforms.tSand = { value: TEX.sand };
-      sh.uniforms.tDirt = { value: TEX.dirt };
-      sh.uniforms.tRock = { value: TEX.rock.map };
-      sh.uniforms.tGrassN = { value: TEX.grassN };
-      sh.uniforms.tSandN = { value: TEX.sandN };
-      sh.uniforms.tDirtN = { value: TEX.dirtN };
-      sh.uniforms.tRockN = { value: TEX.rock.normal };
+      const T = A.tex;
+      sh.uniforms.tGrass = { value: T.ground_grass.map };
+      sh.uniforms.tSand = { value: T.ground_sand.map };
+      sh.uniforms.tDirt = { value: T.ground_dirt.map };
+      sh.uniforms.tRock = { value: T.ground_rock.map };
+      sh.uniforms.tGrassN = { value: T.ground_grass.normal };
+      sh.uniforms.tSandN = { value: T.ground_sand.normal };
+      sh.uniforms.tDirtN = { value: T.ground_dirt.normal };
+      sh.uniforms.tRockN = { value: T.ground_rock.normal };
+      sh.uniforms.tGrassA = { value: T.ground_grass.arm };
+      sh.uniforms.tSandA = { value: T.ground_sand.arm };
+      sh.uniforms.tDirtA = { value: T.ground_dirt.arm };
+      sh.uniforms.tRockA = { value: T.ground_rock.arm };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec4 splat; varying vec4 vSplat; varying vec3 vWPos; varying vec3 vWNrm;`)
@@ -239,10 +245,11 @@ export class Terrain {
         .replace('#include <common>', `#include <common>
           uniform sampler2D tGrass; uniform sampler2D tSand; uniform sampler2D tDirt; uniform sampler2D tRock;
           uniform sampler2D tGrassN; uniform sampler2D tSandN; uniform sampler2D tDirtN; uniform sampler2D tRockN;
+          uniform sampler2D tGrassA; uniform sampler2D tSandA; uniform sampler2D tDirtA; uniform sampler2D tRockA;
           varying vec4 vSplat; varying vec3 vWPos; varying vec3 vWNrm;
           vec3 dual(sampler2D t, vec2 uv){ return mix(texture2D(t, uv).rgb, texture2D(t, uv*0.21 + vec2(0.37,0.11)).rgb, 0.38); }`)
         .replace('#include <map_fragment>', `
-          vec2 tuv = vWPos.xz * 0.24;
+          vec2 tuv = vWPos.xz * 0.33;
           vec3 cg = dual(tGrass, tuv);
           vec3 cs = dual(tSand, tuv * 0.8);
           vec3 cd = dual(tDirt, tuv);
@@ -251,11 +258,16 @@ export class Terrain {
           vec4 sw = vSplat; sw /= (sw.x + sw.y + sw.z + sw.w + 1e-4);
           vec3 tcol = cg * sw.x + cs * sw.y + cd * sw.z + cr * sw.w;
           float macro = texture2D(tGrass, vWPos.xz * 0.0045).g;
-          tcol *= 0.78 + macro * 0.75;
+          tcol *= 0.85 + macro * 0.45;
+          // packed AO / roughness from the photoscans
+          vec3 armT = texture2D(tGrassA, tuv).rgb * sw.x + texture2D(tSandA, tuv * 0.8).rgb * sw.y + texture2D(tDirtA, tuv).rgb * sw.z + texture2D(tRockA, vWPos.xz * 0.11).rgb * sw.w;
+          tcol *= mix(1.0, armT.r, 0.85);
           float wet = 1.0 - smoothstep(0.1, 0.9, vWPos.y);
           tcol *= 1.0 - wet * 0.35 * sw.y;
           diffuseColor.rgb *= tcol;
         `)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          roughnessFactor = clamp(armT.g * (1.0 - wet * sw.y * 0.5), 0.05, 1.0);`)
         .replace('#include <normal_fragment_maps>', `
           vec3 tnA = texture2D(tGrassN, tuv).xyz * sw.x + texture2D(tSandN, tuv * 0.8).xyz * sw.y + texture2D(tDirtN, tuv).xyz * sw.z
             + (texture2D(tRockN, vWPos.zy * 0.11).xyz * bw.x + texture2D(tRockN, vWPos.xz * 0.11).xyz * bw.y + texture2D(tRockN, vWPos.xy * 0.11).xyz * bw.z) * sw.w;

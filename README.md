@@ -1,6 +1,6 @@
 # Washed Ashore
 
-A first-person survival game inspired by *Rust*, running directly in the browser. It uses [three.js](https://threejs.org), which is included in `lib/` so the game needs no build step and no network access. Every texture, model and sound is generated procedurally at load time.
+A first-person survival game inspired by *Rust*, running directly in the browser. It uses [three.js](https://threejs.org), which is included in `lib/`, so the game needs no build step and no network access. Ground, bark, building materials, rocks, props, tools, ferns, grass and tree foliage come from photoscanned CC0 assets from [Poly Haven](https://polyhaven.com) (see `assets/CREDITS.md`). Animals, sounds and the remaining textures are generated procedurally.
 
 ## Play
 
@@ -45,13 +45,26 @@ Inventory: drag to move, **right-drag** to move half a stack, **shift-click** to
 - **Combat**: first-person hands and weapons with sway, bob and swing/draw animations. Arrows and thrown spears have drop, can stick in surfaces and be picked back up, and headshots and hit markers are supported.
 - **Audio**: fully synthesized with WebAudio. Footsteps per surface (grass, sand, dirt, rock, wood, stone, metal, water), chopping, stone hits, tree creaks and crashes, campfire crackle, bow and melee, animal calls, wind, ocean waves, birds, crickets and owls.
 
+## Rebuilding the asset pack
+
+`assets/` is committed, so you only need this to change or re-download assets:
+
+```bash
+python3 tools/fetch_assets.py            # downloads from Poly Haven, builds textures + foliage atlases
+cd tools && npm install && cd ..
+node tools/process_models.mjs            # reduces the scans to game-ready polygon counts
+```
+
 ## Code layout
 
 ```
 index.html, style.css   UI shell and HUD styling
 lib/three.module.js     three.js r160 (MIT)
-lib/addons/             three.js post-processing addons (MIT)
+lib/addons/             three.js addons: post-processing, glTF loader (MIT)
+assets/                 photoscanned textures, foliage atlases and models (CC0, Poly Haven)
+tools/                  asset download + processing scripts
 js/main.js              boot + main loop
+js/assets.js            loads the photoscanned asset pack (textures, atlases, glTF models)
 js/post.js              post-processing (bloom, grading, tone mapping)
 js/textures.js          procedural tileable textures + normal maps
 js/terrain.js           heightfield, splat-blended terrain shader, ponds, road

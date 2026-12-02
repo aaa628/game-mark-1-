@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import TEX from './textures.js';
 import { hash2, mulberry32 } from './noise.js';
+import { A } from './assets.js';
 
 export const windUniform = { value: 0 };
 
@@ -108,6 +109,8 @@ export function pineGeos() {
       const droop = 0.18 + 0.32 * (1 - hn) + (rng() - 0.5) * 0.1;
       for (const tilt of [-0.45, 0.6]) {
         const p = new THREE.PlaneGeometry(L, L * 0.5 + 0.35);
+        const half = rng() < 0.5 ? 0.5 : 0;   // two photographed twigs share the atlas
+        const puv = p.attributes.uv; for (let q = 0; q < puv.count; q++) puv.setY(q, half + puv.getY(q) * 0.5);
         p.translate(L / 2 - 0.05, 0, 0);
         p.rotateX(tilt + Math.PI / 2 * 0.0 + (rng() - 0.5) * 0.3);
         p.rotateX(Math.PI / 2);
@@ -121,6 +124,7 @@ export function pineGeos() {
   // crown
   for (let i = 0; i < 3; i++) {
     const p = new THREE.PlaneGeometry(1.5, 0.7);
+    const puv = p.attributes.uv; for (let q = 0; q < puv.count; q++) puv.setY(q, 0.5 + puv.getY(q) * 0.5);
     p.translate(0.75, 0, 0); p.rotateZ(Math.PI / 2); p.rotateY(i / 3 * Math.PI);
     p.translate(0, 11.2, 0);
     cards.push(p);
@@ -173,10 +177,11 @@ export function oakGeos() {
   return { trunk, foliage };
 }
 
-export function crossedPlanes(w, h, count = 3, y0 = 0) {
+export function crossedPlanes(w, h, count = 3, y0 = 0, atlasCols = 0) {
   const ps = [];
   for (let i = 0; i < count; i++) {
     const p = new THREE.PlaneGeometry(w, h);
+    if (atlasCols) { const uv = p.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, ((i % atlasCols) + uv.getX(k)) / atlasCols); }
     p.translate(0, h / 2 + y0, 0);
     p.rotateY(i / count * Math.PI);
     ps.push(p);
@@ -260,15 +265,48 @@ export function rockify(mat, scale = 0.35, moss = 1) {
   return mat;
 }
 
+// Metal ore: rusty mineral veins + metallic glints painted onto a scanned rock material
+export function oreify(base) {
+  const mat = base.clone();
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vOreP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vOreP = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vOreP;
+        float oh(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float on(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(oh(i), oh(i + vec3(1,0,0)), f.x), mix(oh(i + vec3(0,1,0)), oh(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(oh(i + vec3(0,0,1)), oh(i + vec3(1,0,1)), f.x), mix(oh(i + vec3(0,1,1)), oh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float vein = on(vOreP * 6.0) * 0.6 + on(vOreP * 15.0) * 0.4;
+        float oreMask = smoothstep(0.58, 0.68, vein);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.27, 0.1) * (0.7 + on(vOreP * 40.0) * 0.6), oreMask);`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, 0.85, oreMask * step(0.6, on(vOreP * 30.0)));`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.35, oreMask * 0.6);`);
+  };
+  mat.customProgramCacheKey = () => 'ore';
+  return mat;
+}
+
 export const MAT = {};
 export function buildMaterials() {
   const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0 }, o));
-  MAT.bark = std({ map: TEX.bark.map, normalMap: TEX.bark.normal, roughness: 0.95 });
-  MAT.pine = addWind(std({ map: TEX.pineFrond, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 }), 0.012, 3, { trans: 0.5 });
-  MAT.leaves = addWind(std({ map: TEX.leaves, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), 0.014, 3, { trans: 0.6 });
-  MAT.bush = addWind(std({ map: TEX.leaves, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), 0.06, 0, { trans: 0.5, ao: 0.45 });
+  // photoscanned PBR set: albedo + normal + packed AO/roughness/metal
+  const pbr = (name, o = {}) => {
+    const t = A.tex[name];
+    return std(Object.assign({ map: t.map, normalMap: t.normal, roughnessMap: t.arm, aoMap: t.arm, aoMapIntensity: 0.8, roughness: 1, metalness: 0 }, o));
+  };
+  MAT.bark = pbr('bark_pine');
+  MAT.barkOak = pbr('bark_broadleaf');
+  MAT.pine = addWind(std({ map: A.tex.pine_frond, normalMap: A.tex.pine_frond_nor, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), 0.012, 3, { trans: 0.55 });
+  MAT.leaves = addWind(std({ map: A.tex.leaf_cluster, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.7 }), 0.014, 3, { trans: 0.65 });
+  MAT.bush = addWind(std({ map: A.tex.bush_cluster, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.7 }), 0.06, 0, { trans: 0.55, ao: 0.45 });
   MAT.hemp = addWind(std({ map: TEX.hemp, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), 0.06, 0, { trans: 0.5, ao: 0.4 });
-  MAT.grass = addWind(new THREE.MeshStandardMaterial({ map: TEX.grassBlades, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.95 }), 0.18, 0, { trans: 0.35, ao: 0.55 });
+  MAT.grass = addWind(new THREE.MeshStandardMaterial({ map: A.tex.grass_atlas, alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.9 }), 0.16, 0, { trans: 0.4, ao: 0.5 });
   MAT.rock = rockify(std({ color: 0x8c8780, map: TEX.rock.map, normalMap: TEX.rock.normal, roughness: 0.92 }), 0.22, 1);
   MAT.rockPlain = std({ map: TEX.rock.map, normalMap: TEX.rock.normal, roughness: 0.92 });
   MAT.stoneNode = rockify(std({ color: 0xa09a92, map: TEX.oreStone.map, normalMap: TEX.oreStone.normal, roughness: 0.9 }), 0.45, 0.7);
@@ -276,13 +314,14 @@ export function buildMaterials() {
   MAT.barrelRed = std({ map: TEX.barrelRed.map, normalMap: TEX.barrelRed.normal, roughness: 0.6, metalness: 0.4 });
   MAT.barrelBlue = std({ map: TEX.barrelBlue.map, normalMap: TEX.barrelBlue.normal, roughness: 0.6, metalness: 0.4 });
   MAT.crate = std({ map: TEX.crate.map, normalMap: TEX.crate.normal, roughness: 0.85 });
-  MAT.rust = std({ map: TEX.rust, roughness: 0.7, metalness: 0.5 });
-  MAT.sheet = std({ map: TEX.sheetMetal.map, normalMap: TEX.sheetMetal.normal, roughness: 0.55, metalness: 0.5 });
+  MAT.rust = pbr('rust', { metalnessMap: A.tex.rust.arm, metalness: 1 });
+  MAT.sheet = pbr('build_metal', { metalnessMap: A.tex.build_metal.arm, metalness: 1 });
   MAT.rubber = std({ color: 0x1a1a1a, roughness: 0.95 });
-  MAT.planks = std({ map: TEX.planks.map, normalMap: TEX.planks.normal, roughness: 0.85 });
-  MAT.woodgrain = std({ map: TEX.woodgrain, roughness: 0.8 });
+  MAT.planks = pbr('build_wood');
+  MAT.door = pbr('build_door', { metalnessMap: A.tex.build_door.arm, metalness: 1 });
+  MAT.woodgrain = pbr('build_twig');
   MAT.twig = std({ map: TEX.twig, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95 });
-  MAT.stoneBlocks = std({ map: TEX.stoneBlocks.map, normalMap: TEX.stoneBlocks.normal, roughness: 0.9 });
+  MAT.stoneBlocks = pbr('build_stone');
   MAT.burlap = std({ map: TEX.burlap, roughness: 1 });
   MAT.skin = std({ map: TEX.skin, roughness: 0.7 });
   MAT.mushStem = std({ color: 0xe8dcc0, roughness: 0.8 });

@@ -2,11 +2,31 @@
 import * as THREE from 'three';
 import G from './game.js';
 import TEX from './textures.js';
-import { MAT, pineGeos, oakGeos, rockGeo, crossedPlanes, mergeGeos, withMat, boxGeo, windUniform } from './models.js';
+import { MAT, pineGeos, oakGeos, rockGeo, crossedPlanes, mergeGeos, withMat, boxGeo, windUniform, addWind, oreify } from './models.js';
 import { mulberry32, hash2, clamp } from './noise.js';
 import { forestAt, boulderFieldAt, roadDist, roadRadius, ponds } from './terrain.js';
 import { boxPoly, Physics } from './physics.js';
 import { rollLoot } from './items.js';
+import { A } from './assets.js';
+
+// Instances every part (material) of a scanned model with shared matrices/colours
+class MultiInst {
+  constructor(model, n, shadow, matOverride) {
+    this.meshes = model.parts.map(p => {
+      const m = new THREE.InstancedMesh(p.geometry, matOverride || p.material, Math.max(1, n));
+      m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false;
+      G.scene.add(m);
+      return m;
+    });
+    const self = this;
+    this.instanceMatrix = { set needsUpdate(v) { for (const m of self.meshes) m.instanceMatrix.needsUpdate = v; } };
+  }
+  setMatrixAt(i, mat) { for (const m of this.meshes) m.setMatrixAt(i, mat); }
+  set count(n) { for (const m of this.meshes) m.count = n; }
+  setColorAt(i, c) { for (const m of this.meshes) m.setColorAt(i, c); }
+  get instanceColor() { const s = this; return { set needsUpdate(v) { for (const m of s.meshes) if (m.instanceColor) m.instanceColor.needsUpdate = v; } }; }
+}
+const footprint = (model) => Math.max(model.size.x, model.size.z);
 
 const dummy = new THREE.Object3D();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -154,6 +174,25 @@ export class Nature {
       if (h === null || !this.claim(x, z, 0.4)) continue;
       this.mushrooms.push({ x, y: h, z, rot: rng() * 6.28, s: 0.8 + rng() * 0.5, alive: true, respawn: 0 });
     }
+    // fallen logs
+    this.logs = [];
+    for (let i = 0; i < 6000 && this.logs.length < 90; i++) {
+      const [x, z] = rp();
+      if (forestAt(x, z) < 0.35 || rng() > 0.4) continue;
+      const h = this.okGround(x, z, { minH: 2.8, maxSlope: 0.25, road: 5 });
+      if (h === null || !this.claim(x, z, 2.5)) continue;
+      this.logs.push({ x, y: h, z, rot: rng() * 6.28, len: 4 + rng() * 3 });
+    }
+    // ferns
+    this.ferns = [];
+    const nf = 2600;
+    for (let i = 0; i < 30000 && this.ferns.length < nf; i++) {
+      const [x, z] = rp();
+      if (rng() > forestAt(x, z) * 0.8) continue;
+      const h = this.okGround(x, z, { minH: 2.8, maxSlope: 0.45, road: 3 });
+      if (h === null) continue;
+      this.ferns.push({ x, y: h, z, rot: rng() * 6.28, s: 0.9 + rng() * 0.9 });
+    }
     // decorative bushes
     for (let i = 0; i < 12000 && this.bushes.length < 1200; i++) {
       const [x, z] = rp();
@@ -180,7 +219,7 @@ export class Nature {
     const pines = this.trees.filter(t => t.type === 'pine'), oaks = this.trees.filter(t => t.type === 'oak');
     this.pineTrunk = this.inst(pg.trunk, MAT.bark, pines.length);
     this.pineFol = this.inst(pg.foliage, MAT.pine, pines.length);
-    this.oakTrunk = this.inst(og.trunk, MAT.bark, oaks.length);
+    this.oakTrunk = this.inst(og.trunk, MAT.barkOak, oaks.length);
     this.oakFol = this.inst(og.foliage, MAT.leaves, oaks.length);
     pines.forEach((t, i) => { t.idx = i; });
     oaks.forEach((t, i) => { t.idx = i; });
@@ -193,22 +232,40 @@ export class Nature {
     tint(this.pineTrunk, pines.length, 13, (c, r) => c.setScalar(0.8 + r() * 0.35));
     tint(this.oakTrunk, oaks.length, 14, (c, r) => c.setRGB(0.85 + r() * 0.3, 0.85 + r() * 0.25, 0.8 + r() * 0.25));
 
-    this.stoneGeo = rockGeo(3, 2, 0.28); this.metalGeo = rockGeo(8, 2, 0.32);
-    const stones = this.nodes.filter(n => n.kind === 'stone'), metals = this.nodes.filter(n => n.kind === 'metal');
-    this.stoneMesh = this.inst(this.stoneGeo, MAT.stoneNode, stones.length);
-    this.metalMesh = this.inst(this.metalGeo, MAT.metalNode, metals.length);
-    stones.forEach((n, i) => { n.idx = i; n.mesh = this.stoneMesh; n.geo = this.stoneGeo; });
-    metals.forEach((n, i) => { n.idx = i; n.mesh = this.metalMesh; n.geo = this.metalGeo; });
+    // ore nodes: scanned rocks; metal ore gets rusty mineral veins in its shader
+    const nodeModels = [A.models.stone_01, A.models.rock_07];
+    this.nodeVariants = [];
+    for (const kind of ['stone', 'metal']) {
+      nodeModels.forEach((model, vi) => {
+        const list = this.nodes.filter((n, k) => n.kind === kind && k % nodeModels.length === vi);
+        const mi = new MultiInst(model, list.length, true);
+        if (kind === 'metal') for (const m of mi.meshes) m.material = oreify(m.material);
+        list.forEach((n, i) => { n.idx = i; n.mesh = mi; n.model = model; n.geo = model.parts[0].geometry; n.norm = 1.9 / footprint(model); });
+        this.nodeVariants.push(mi);
+      });
+    }
     for (const n of this.nodes) this.spawnNode(n);
 
-    const bg = rockGeo(17, 3, 0.35);
-    this.boulderMesh = this.inst(bg, MAT.rock, this.boulders.length);
-    this.boulders.forEach((b, i) => {
-      setInst(this.boulderMesh, i, b.x, b.y, b.z, b.rot, b.s, b.s * b.sy, b.s * 1.1);
-      P.add({ shape: 'cyl', x: b.x, z: b.z, r: b.s * 0.92, y0: b.y - 3, y1: b.y + b.s * b.sy * 0.9, solid: true, ray: true, kind: 'boulder', ref: b });
+    // decorative boulders: every rock from the two mossy rock scan sets is a variant
+    const bv = [...A.models.rock_moss_set_01.variants, ...A.models.rock_moss_set_02.variants];
+    this.boulderMeshes = bv.map((model, vi) => {
+      const list = this.boulders.filter((b, k) => k % bv.length === vi);
+      const mi = new MultiInst(model, list.length, true);
+      list.forEach((b, i) => {
+        const sc = b.s * 2 / footprint(model);
+        setInst(mi, i, b.x, b.y + 0.3, b.z, b.rot, sc, sc * (0.8 + b.sy * 0.3), sc);
+        const top = model.size.y * sc * (0.8 + b.sy * 0.3);
+        P.add({ shape: 'cyl', x: b.x, z: b.z, r: footprint(model) * sc * 0.42, y0: b.y - 3, y1: b.y + 0.3 + top * 0.92, solid: true, ray: true, kind: 'boulder', ref: b });
+        b.mi = mi; b.idx = i;
+      });
+      return mi;
     });
 
-    this.hempMesh = this.inst(crossedPlanes(1.0, 1.5, 3), MAT.hemp, this.hemps.length, false);
+    // hemp: the scanned fern, stretched tall and lightened so it reads as a distinct plant
+    const hm = A.models.fern_02;
+    this.hempMesh = new MultiInst(hm, this.hemps.length, false);
+    this.hempMesh.meshes.forEach(m => { m.material = m.material.clone(); m.material.color.setRGB(1.25, 1.35, 0.8); });
+    this.hempScale = 1.15 / footprint(hm);
     this.hemps.forEach((h, i) => { h.idx = i; this.spawnHemp(h); });
 
     const stem = withMat(new THREE.CylinderGeometry(0.035, 0.05, 0.16, 6).translate(0, 0.08, 0), 0);
@@ -217,30 +274,52 @@ export class Nature {
     this.mushMesh = this.inst(mg, [MAT.mushStem, MAT.mushCap], this.mushrooms.length, false);
     this.mushrooms.forEach((m, i) => { m.idx = i; this.spawnMush(m); });
 
-    this.bushMesh = this.inst(crossedPlanes(1.8, 1.4, 3, -0.1), MAT.bush, this.bushes.length, false);
+    this.bushes = this.bushes.filter((b, i) => i % 4 === 0);
+    this.bushMesh = this.inst(crossedPlanes(1.9, 1.7, 3, -0.15), MAT.bush, this.bushes.length, false);
     this.bushes.forEach((b, i) => setInst(this.bushMesh, i, b.x, b.y, b.z, b.rot, b.s));
-    tint(this.bushMesh, this.bushes.length, 15, (c, r) => { const k = 0.75 + r() * 0.35, y = r(); c.setRGB(k * (0.8 + y * 0.4), k, k * 0.8); });
-    tint(this.boulderMesh, this.boulders.length, 16, (c, r) => { const k = 0.62 + r() * 0.28; c.setRGB(k, k * 0.97, k * 0.92); });
-    tint(this.stoneMesh, Math.max(1, this.nodes.filter(n => n.kind === 'stone').length), 17, (c, r) => c.setScalar(0.62 + r() * 0.2));
-    tint(this.metalMesh, Math.max(1, this.nodes.filter(n => n.kind === 'metal').length), 18, (c, r) => c.setScalar(0.7 + r() * 0.2));
+    tint(this.bushMesh, this.bushes.length, 15, (c, r) => { const k = 0.5 + r() * 0.25; c.setRGB(k * 0.95, k, k * 0.85); });
+    this.boulderMeshes.forEach((mi, k) => tint(mi, this.boulders.length, 16 + k, (c, r) => c.setScalar(0.8 + r() * 0.3)));
+    this.nodeVariants.forEach((mi, k) => tint(mi, this.nodes.length, 40 + k, (c, r) => { const v = 0.6 + r() * 0.2; c.setRGB(v * 0.95, v, v * 1.02); }));
 
     // barrels
-    const barrelGeo = new THREE.CylinderGeometry(0.4, 0.4, 1.05, 16, 1);
-    barrelGeo.translate(0, 0.525, 0);
-    const reds = this.barrels.filter(b => !b.blue), blues = this.barrels.filter(b => b.blue);
-    this.barrelRed = this.inst(barrelGeo, MAT.barrelRed, reds.length);
-    this.barrelBlue = this.inst(barrelGeo, MAT.barrelBlue, blues.length);
-    reds.forEach((b, i) => { b.idx = i; b.mesh = this.barrelRed; });
-    blues.forEach((b, i) => { b.idx = i; b.mesh = this.barrelBlue; });
+    const bm = A.models.barrel_03;
+    this.barrelScale = 1.05 / bm.size.y;
+    this.barrelMesh = new MultiInst(bm, this.barrels.length, true);
+    this.barrels.forEach((b, i) => { b.idx = i; b.mesh = this.barrelMesh; });
     for (const b of this.barrels) this.spawnBarrel(b);
+    tint(this.barrelMesh, this.barrels.length, 21, (c, r) => c.setScalar(0.8 + r() * 0.35));
 
-    const crateGeo = boxGeo(1.2, 0.85, 0.85, 1.2);
-    // remap UVs so each face shows the whole crate texture
-    const uv = crateGeo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) > 0.001 ? 1 : 0, uv.getY(i) > 0.001 ? 1 : 0);
-    crateGeo.translate(0, 0.425, 0);
-    this.crateMesh = this.inst(crateGeo, MAT.crate, this.crates.length);
+    const cm = A.models.wooden_crate_01;
+    this.crateScale = 1.1 / footprint(cm);
+    this.crateSize = cm.size.clone().multiplyScalar(this.crateScale);
+    this.crateMesh = new MultiInst(cm, this.crates.length, true);
     this.crates.forEach((c, i) => { c.idx = i; this.spawnCrate(c); });
+
+    // tree stumps left behind by felled trees (hidden until needed)
+    const sm = A.models.tree_stump_01;
+    this.stumpMesh = new MultiInst(sm, 96, true);
+    this.stumpMesh.count = 0;
+    this.stumps = [];   // felled trees currently showing a stump (only these are drawn)
+    this.stumpNorm = 1 / footprint(sm);
+
+    // fallen logs and ferns on the forest floor
+    const lm = A.models.dead_tree_trunk;
+    const logs = this.logs || [];
+    this.logMesh = new MultiInst(lm, Math.max(1, logs.length), true);
+    logs.forEach((l, i) => {
+      const sc = l.len / Math.max(lm.size.x, lm.size.z);
+      setInst(this.logMesh, i, l.x, l.y - 0.05, l.z, l.rot, sc);
+      // our yaw convention is the negative of three.js rotation.y; long axis may be local x or z
+      const yaw = -l.rot + (lm.size.x >= lm.size.z ? 0 : Math.PI / 2);
+      const hx = Math.max(lm.size.x, lm.size.z) * sc * 0.45, hz = Math.max(0.22, Math.min(lm.size.x, lm.size.z) * sc * 0.4);
+      P.add(boxPoly(l.x, l.z, hx, hz, yaw, l.y - 1, l.y + lm.size.y * sc * 0.85, { kind: 'junk', ref: l, noStand: false }));
+    });
+    const fm = A.models.fern_02;
+    for (const part of fm.parts) addWind(part.material, 0.05, 0, { trans: 0.6 });
+    this.fernCap = G.settings.quality === 'low' ? 150 : G.settings.quality === 'medium' ? 300 : 600;
+    this.fernMesh = new MultiInst(fm, this.fernCap, false);
+    tint(this.fernMesh, this.fernCap, 22, (c, r) => { const k = 0.75 + r() * 0.35; c.setRGB(k, k, k * 0.9); });
+    this.fernMesh.count = 0;
 
     this.buildJunk();
     this.buildGrass();
@@ -248,7 +327,14 @@ export class Nature {
 
   buildJunk() {
     const P = G.physics;
-    const tire = new THREE.TorusGeometry(0.38, 0.16, 8, 16);
+    const place = (model, size, parent, x, y, z, rx, ry, rz, byHeight) => {
+      const g = new THREE.Group();
+      const sc = size / (byHeight ? model.size.y : Math.max(model.size.x, model.size.z));
+      for (const p of model.parts) { const m = new THREE.Mesh(p.geometry, p.material); m.castShadow = m.receiveShadow = true; g.add(m); }
+      g.scale.setScalar(sc); g.position.set(x, y, z); g.rotation.set(rx, ry, rz);
+      parent.add(g);
+      return g;
+    };
     for (const j of this.junk) {
       const r = mulberry32(j.seed + 5);
       const grp = new THREE.Group();
@@ -263,12 +349,13 @@ export class Nature {
         grp.add(s);
       }
       // tires
-      for (let k = 0; k < 3; k++) {
-        const t = new THREE.Mesh(tire, MAT.rubber);
-        t.position.set(1.4 + (r() - 0.5) * 0.4, 0.16 + k * 0.3, -1.2 + (r() - 0.5) * 0.3);
-        t.rotation.x = Math.PI / 2; t.castShadow = true;
-        grp.add(t);
+      const ty = A.models.old_tyre;
+      const tyreFlat = ty.size.y < Math.max(ty.size.x, ty.size.z);
+      for (let k = 0; k < 2 + Math.floor(r() * 2); k++) {
+        place(ty, 0.8, grp, 1.4 + (r() - 0.5) * 0.3, k * (tyreFlat ? ty.size.y * 0.8 / Math.max(ty.size.x, ty.size.z) : 0.3), -1.2 + (r() - 0.5) * 0.2, tyreFlat ? 0 : Math.PI / 2, r() * 6, 0);
       }
+      place(A.models.metal_jerrycan, 0.48, grp, 0.2 + r() * 0.5, 0, -0.4 - r() * 0.4, 0, r() * 6, 0, true);
+      if (r() < 0.6) place(A.models.old_military_crate, 1.1, grp, -0.2, 0, 1.9, 0, r() * 6, 0);
       // pallet
       const pal = new THREE.Group();
       for (let k = 0; k < 5; k++) { const b = new THREE.Mesh(boxGeo(1.2, 0.04, 0.16, 1), MAT.planks); b.position.set(0, 0.14, -0.5 + k * 0.25); pal.add(b); }
@@ -277,9 +364,8 @@ export class Nature {
       pal.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
       grp.add(pal);
       // tipped rusty drum
-      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.0, 14), MAT.rust);
-      drum.rotation.z = Math.PI / 2; drum.position.set(-0.4, 0.38, -1.6); drum.castShadow = true;
-      grp.add(drum);
+      const bm = A.models.barrel_03;
+      place(bm, 1.0, grp, -0.4, Math.max(bm.size.x, bm.size.z) * 0.5 * (1.0 / bm.size.y), -1.6, 0, r() * 6, Math.PI / 2, true).children.forEach(m => m.position.y = -bm.size.y / 2);
       // engine block / scrap cube
       const blk = new THREE.Mesh(boxGeo(0.9, 0.6, 0.7, 1), MAT.rust);
       blk.position.set(0.4, 0.3, 0.7); blk.rotation.y = 0.4; blk.castShadow = true;
@@ -291,7 +377,7 @@ export class Nature {
 
   buildGrass() {
     const N = G.settings.quality === 'low' ? 6000 : G.settings.quality === 'medium' ? 11000 : G.settings.quality === 'ultra' ? 22000 : 16000;
-    this.grassMesh = new THREE.InstancedMesh(crossedPlanes(0.7, 0.4, 3), MAT.grass, N);
+    this.grassMesh = new THREE.InstancedMesh(crossedPlanes(0.95, 0.6, 3, -0.02, 3), MAT.grass, N);
     this.grassMesh.setColorAt(0, new THREE.Color(1, 1, 1));
     this.grassMesh.receiveShadow = true;
     this.grassMesh.frustumCulled = false;
@@ -350,6 +436,9 @@ export class Nature {
   treeMeshes(t) { return t.type === 'pine' ? [this.pineTrunk, this.pineFol] : [this.oakTrunk, this.oakFol]; }
   spawnTree(t) {
     const [tm, fm] = this.treeMeshes(t);
+    if (t.stumpCol) { G.physics.remove(t.stumpCol); t.stumpCol = null; }
+    const si = this.stumps ? this.stumps.indexOf(t) : -1;
+    if (si >= 0) { this.stumps.splice(si, 1); this.refreshStumps(); }
     setInst(tm, t.idx, t.x, t.y, t.z, t.rot, t.s);
     setInst(fm, t.idx, t.x, t.y, t.z, t.rot, t.s);
     t.alive = true; t.wood = t.woodMax; t.weak = null; t.streak = 0; t.wobble = 0;
@@ -357,11 +446,14 @@ export class Nature {
     t.col = G.physics.add({ shape: 'cyl', x: t.x, z: t.z, r: rr, y0: t.y - 1, y1: t.y + (t.type === 'pine' ? 11 : 6) * t.s, solid: true, ray: true, kind: 'tree', ref: t });
   }
   spawnNode(n) {
-    setInst(n.mesh, n.idx, n.x, n.y, n.z, n.rot, n.s, n.s * n.sy, n.s);
+    const sc = n.s * n.norm, sy = sc * (0.85 + n.sy * 0.2);
+    n.sc = sc; n.scy = sy;
+    setInst(n.mesh, n.idx, n.x, n.y, n.z, n.rot, sc, sy, sc);
     n.alive = true; n.left = Math.round((n.kind === 'metal' ? 160 : 260) * n.s); n.glintPos = null; n.streak = 0; n.shrink = 0;
-    dummy.position.set(n.x, n.y, n.z); dummy.rotation.set(0, n.rot, 0); dummy.scale.set(n.s, n.s * n.sy, n.s); dummy.updateMatrix();
+    dummy.position.set(n.x, n.y, n.z); dummy.rotation.set(0, n.rot, 0); dummy.scale.set(sc, sy, sc); dummy.updateMatrix();
     n.matrix = dummy.matrix.clone();
-    n.col = G.physics.add({ shape: 'cyl', x: n.x, z: n.z, r: n.s * 1.0, y0: n.y - 1, y1: n.y + n.s * n.sy * 1.05, solid: true, ray: true, kind: 'node', ref: n, refine: (c, o, d, maxT) => this.refineNode(c.ref, o, d, maxT) });
+    const r = footprint(n.model) * sc * 0.5;
+    n.col = G.physics.add({ shape: 'cyl', x: n.x, z: n.z, r: r * 0.95, y0: n.y - 1, y1: n.y + n.model.size.y * sy, solid: true, ray: true, kind: 'node', ref: n, refine: (c, o, d, maxT) => this.refineNode(c.ref, o, d, maxT) });
   }
   refineNode(n, o, d, maxT) {
     const m = this._tmpMesh;
@@ -375,7 +467,7 @@ export class Nature {
     return { t: h.distance, nx: nrm.x, ny: nrm.y, nz: nrm.z };
   }
   spawnHemp(h) {
-    setInst(this.hempMesh, h.idx, h.x, h.y, h.z, h.rot, 1);
+    setInst(this.hempMesh, h.idx, h.x, h.y - 0.05, h.z, h.rot, this.hempScale, this.hempScale * 2.6, this.hempScale);
     h.alive = true;
     h.col = G.physics.add({ shape: 'sphere', x: h.x, y: h.y + 0.7, z: h.z, r: 0.55, solid: false, ray: true, kind: 'hemp', ref: h });
   }
@@ -385,16 +477,39 @@ export class Nature {
     m.col = G.physics.add({ shape: 'sphere', x: m.x, y: m.y + 0.15, z: m.z, r: 0.35, solid: false, ray: true, kind: 'mushroom', ref: m });
   }
   spawnBarrel(b) {
-    setInst(b.mesh, b.idx, b.x, b.y - 0.05, b.z, b.rot, 1);
+    setInst(b.mesh, b.idx, b.x, b.y - 0.05, b.z, b.rot, this.barrelScale);
     b.alive = true; b.hp = 35;
     b.col = G.physics.add({ shape: 'cyl', x: b.x, z: b.z, r: 0.42, y0: b.y - 0.5, y1: b.y + 1.0, solid: true, ray: true, kind: 'barrel', ref: b });
   }
   spawnCrate(c) {
-    setInst(this.crateMesh, c.idx, c.x, c.y - 0.05, c.z, c.rot, 1);
+    setInst(this.crateMesh, c.idx, c.x, c.y - 0.03, c.z, c.rot, this.crateScale);
     c.alive = true; c.hp = 60; c.opened = false;
     c.container = { name: 'Wooden Crate', slots: new Array(12).fill(null), pos: new THREE.Vector3(c.x, c.y, c.z) };
     rollLoot('crate').forEach((it, i) => { c.container.slots[i] = G.inv.newItem(it.id, it.qty); });
-    c.col = G.physics.add(boxPoly(c.x, c.z, 0.6, 0.43, -c.rot, c.y - 0.5, c.y + 0.8, { kind: 'crate', ref: c }));
+    const cs = this.crateSize;
+    c.col = G.physics.add(boxPoly(c.x, c.z, cs.x / 2, cs.z / 2, -c.rot, c.y - 0.5, c.y + cs.y, { kind: 'crate', ref: c }));
+  }
+
+  refreshStumps() {
+    this.stumps.forEach((t, i) => {
+      const sr = (t.type === 'pine' ? 0.95 : 1.2) * t.s * this.stumpNorm;
+      setInst(this.stumpMesh, i, t.x, t.y - 0.05, t.z, t.rot, sr, sr * 0.8, sr);
+    });
+    this.stumpMesh.count = this.stumps.length;
+  }
+
+  // ferns are only drawn near the player (re-filled as you move)
+  updateFerns(px, pz) {
+    if (this._fernC && Math.hypot(px - this._fernC[0], pz - this._fernC[1]) < 8) return;
+    this._fernC = [px, pz];
+    const fm = A.models.fern_02, cap = this.fernCap;
+    let n = 0;
+    for (const f of this.ferns) {
+      if (n >= cap) break;
+      if (Math.abs(f.x - px) > 75 || Math.abs(f.z - pz) > 75) continue;
+      setInst(this.fernMesh, n++, f.x, f.y - 0.05, f.z, f.rot, f.s / footprint(fm));
+    }
+    this.fernMesh.count = n;
   }
 
   // ------------------------------------------------ gathering
@@ -428,12 +543,16 @@ export class Nature {
   fellTree(t) {
     t.alive = false;
     G.physics.remove(t.col);
+    if (this.stumps.length >= 96) this.stumps.shift();
+    this.stumps.push(t);
+    this.refreshStumps();
+    t.stumpCol = G.physics.add({ shape: 'cyl', x: t.x, z: t.z, r: 0.45 * t.s, y0: t.y - 1, y1: t.y + 0.45, solid: true, ray: true, kind: 'junk', ref: t });
     const [tm, fm] = this.treeMeshes(t);
     hideInst(tm, t.idx); hideInst(fm, t.idx);
     if (this.xTree === t) { this.xTree = null; this.xMark.visible = false; }
     const g = t.type === 'pine' ? this.pineGeo : this.oakGeo;
     const grp = new THREE.Group();
-    const a = new THREE.Mesh(g.trunk, MAT.bark), b = new THREE.Mesh(g.foliage, t.type === 'pine' ? MAT.pine : MAT.leaves);
+    const a = new THREE.Mesh(g.trunk, t.type === 'pine' ? MAT.bark : MAT.barkOak), b = new THREE.Mesh(g.foliage, t.type === 'pine' ? MAT.pine : MAT.leaves);
     a.castShadow = b.castShadow = true;
     const P = this.playerPos();
     const dir = new THREE.Vector3(t.x - P.x, 0, t.z - P.z).normalize();
@@ -551,6 +670,7 @@ export class Nature {
     windUniform.value = G.time;
     const P = this.playerPos();
     this.updateGrass(P.x, P.z);
+    this.updateFerns(P.x, P.z);
 
     // falling trees
     for (let i = this.falling.length - 1; i >= 0; i--) {
@@ -591,7 +711,7 @@ export class Nature {
     for (const n of this.nodes) {
       if (n.shrink > 0) {
         n.shrink = Math.max(0, n.shrink - dt * 2.5);
-        if (n.shrink > 0) setInst(n.mesh, n.idx, n.x, n.y - (1 - n.shrink) * 0.5, n.z, n.rot, n.s * n.shrink, n.s * n.sy * n.shrink, n.s * n.shrink);
+        if (n.shrink > 0) setInst(n.mesh, n.idx, n.x, n.y - (1 - n.shrink) * 0.5, n.z, n.rot, n.sc * n.shrink, n.scy * n.shrink, n.sc * n.shrink);
         else hideInst(n.mesh, n.idx);
       }
     }

@@ -17,6 +17,7 @@ import { UI } from './ui.js';
 import { Inventory, Crafting } from './inventory.js';
 import audio from './audio.js';
 import { Post } from './post.js';
+import { loadAssets } from './assets.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -89,7 +90,8 @@ async function boot() {
   G.audio = audio;
 
   setLoad(0.02, 'Generating textures…');
-  await generateTextures((f, k) => setLoad(0.02 + f * 0.45, `Generating textures… (${k})`));
+  await generateTextures((f, k) => setLoad(0.02 + f * 0.25, `Generating textures… (${k})`));
+  await loadAssets((f, k) => setLoad(0.27 + f * 0.2, `Loading photoscanned assets… (${k})`));
   buildMaterials();
 
   G.inv = new Inventory();
