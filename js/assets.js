@@ -7,7 +7,7 @@ import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
 export const A = { tex: {}, models: {} };
 
 const PBR = ['ground_grass', 'ground_sand', 'ground_dirt', 'ground_rock', 'bark_pine', 'bark_broadleaf',
-  'build_wood', 'build_stone', 'build_metal', 'build_door', 'build_twig', 'rust'];
+  'build_wood', 'build_stone', 'build_metal', 'build_door', 'build_twig', 'rust', 'concrete'];
 const ATLAS = { pine_frond: 'png', pine_frond_nor: 'jpg', leaf_cluster: 'png', bush_cluster: 'png', grass_atlas: 'png' };
 const MODELS = ['rock_07', 'stone_01', 'rock_moss_set_01', 'rock_moss_set_02', 'fern_02', 'barrel_03',
   'wooden_crate_01', 'old_military_crate', 'old_tyre', 'metal_jerrycan', 'stone_fire_pit', 'tree_stump_01',

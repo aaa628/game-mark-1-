@@ -52,7 +52,7 @@ export class Inventory {
 
   prefersHotbar(id) {
     const d = ITEMS[id];
-    return !!(d.tool || d.bow || d.plan || d.hammer || d.deploy || d.med || d.throwable || d.torch);
+    return !!(d.tool || d.bow || d.gun || d.plan || d.hammer || d.deploy || d.med || d.throwable || d.torch);
   }
 
   // Add an item object into the inventory. Returns leftover quantity (item.qty updated).
@@ -84,6 +84,7 @@ export class Inventory {
       }
     }
     const got = before - item.qty;
+    if (got > 0) { const gs = G.stats.gained || (G.stats.gained = {}); gs[item.id] = (gs[item.id] || 0) + got; }
     if (got > 0 && !silent) G.hud.gain(item.id, got);
     this.changed();
     return item.qty;
@@ -134,11 +135,13 @@ export class Crafting {
   recipeFor(id) { return RECIPES.find(r => r.out === id); }
   canCraft(r, n = 1) {
     if (r.needWater && !G.player.nearFreshWater()) return false;
+    if (r.wb && !G.building.nearWorkbench(G.player.pos)) return false;
     return G.inv.has(r.cost, n);
   }
   craft(r, n = 1) {
     if (n < 1) return false;
     if (r.needWater && !G.player.nearFreshWater()) { G.hud.toast('Must be at fresh water to fill a bottle', 'warn'); G.audio.play('error'); return false; }
+    if (r.wb && !G.building.nearWorkbench(G.player.pos)) { G.hud.toast('Requires a Workbench nearby', 'warn'); G.audio.play('error'); return false; }
     if (!G.inv.takeCost(r.cost, n)) { G.audio.play('error'); return false; }
     const last = this.queue[this.queue.length - 1];
     if (last && last.recipe === r) last.count += n;
@@ -161,6 +164,7 @@ export class Crafting {
     q.timeLeft -= dt;
     if (q.timeLeft <= 0) {
       G.inv.give(q.recipe.out, q.recipe.qty);
+      const cs = G.stats.crafted || (G.stats.crafted = {}); cs[q.recipe.out] = (cs[q.recipe.out] || 0) + 1;
       G.audio.play('craft_done');
       q.count--;
       if (q.count <= 0) this.queue.shift();

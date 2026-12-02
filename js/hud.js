@@ -52,6 +52,7 @@ export class HUD {
         if (it.qty > 1 || d.stack > 1) h += `<span class="qty">x${it.qty}</span>`;
         if (d.cond) h += `<div class="cond"><div style="height:${Math.max(0, it.cond / d.cond * 100)}%"></div></div>`;
         if (d.bow) h += `<span class="ammo">${G.inv.count('arrow')}</span>`;
+        if (d.gun) h += `<span class="ammo">${it.mag || 0}/${G.inv.count(d.gun.ammo)}</span>`;
       }
       s.innerHTML = h;
       s.classList.toggle('selected', G.player && G.player.slot === i);
@@ -167,6 +168,13 @@ export class HUD {
       this._chips = key;
       this.statusEl.innerHTML = chips.map(([c, t]) => `<div class="chip ${c}">${t}</div>`).join('');
     }
+    // ammo counter
+    const hd = P.heldDef(), hit = P.held();
+    const am = document.getElementById('ammo');
+    if (hd && hd.gun && !G.invOpen) {
+      am.classList.remove('hidden');
+      am.innerHTML = `<b>${hit.mag || 0}</b><span>/ ${G.inv.count(hd.gun.ammo)}</span><div class="muted">${hd.name}${P.reloadT > 0 ? ' · reloading' : ''}</div>`;
+    } else am.classList.add('hidden');
     // compass & clock
     const deg = ((-P.yaw * 180 / Math.PI) % 360 + 360) % 360;
     document.getElementById('compass-strip').style.transform = `translateX(${-(deg * 3) + 150}px)`;

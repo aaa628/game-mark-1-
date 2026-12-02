@@ -52,7 +52,9 @@ export class Player {
         if (n >= 1 && n <= 6) this.select(n - 1);
       }
       if (e.code === 'KeyE') this.interact();
-      if (e.code === 'KeyR') { G.building.rot++; G.audio.play('ui'); }
+      if (e.code === 'KeyR') { const hd = this.heldDef(); if (hd && hd.gun) this.reload(); else { G.building.rot++; G.audio.play('ui'); } }
+      if (e.code === 'KeyM') G.map && G.map.toggle();
+      if (e.code === 'KeyJ') G.journal && G.journal.toggle();
       if (e.code === 'Space') e.preventDefault();
     });
     document.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
@@ -110,6 +112,7 @@ export class Player {
       if (G.building.placeDeploy(it)) { it.qty--; if (it.qty <= 0) G.inv.hotbar.slots[this.slot] = null; G.inv.changed(); }
       return;
     }
+    if (d.gun) { if (d.id !== 'eoka') this.fireGun(); return; }
     if (d.bow) { this.fireBow(); return; }
     if (d.throwable && this.aiming) { this.throwSpear(); return; }
     if (d.food || d.med) { this.startUse(it); return; }
@@ -140,6 +143,7 @@ export class Player {
       return;
     }
     if (d.throwable) { this.aiming = true; return; }
+    if (d.gun) { this.aiming = true; return; }
   }
   onSecondaryUp() {
     if (G.hud.radial) G.hud.closeRadial(true);
@@ -169,6 +173,7 @@ export class Player {
       this.thirst = clamp(this.thirst + f.thirst, 0, 100);
       if (f.health > 0) this.health = clamp(this.health + f.health, 0, 100);
       if (it.id === 'raw_meat') { this.poison += 12; G.hud.toast('Raw meat made you sick', 'warn'); }
+      if (it.id === 'cooked_meat') G.stats.ateCooked = true;
       G.audio.play(it.id === 'water_bottle' ? 'drink' : 'eat');
       return true;
     }
@@ -179,6 +184,57 @@ export class Player {
       return true;
     }
     return false;
+  }
+
+  // ------------------------------------------------------------------ guns
+  reload() {
+    const it = this.held(), d = this.heldDef();
+    if (!d || !d.gun || this.reloadT > 0) return;
+    const g = d.gun;
+    if ((it.mag || 0) >= g.mag) return;
+    if (G.inv.count(g.ammo) <= 0) { G.hud.toast(`No ${ITEMS[g.ammo].name}`, 'warn'); G.audio.play('dry_fire'); return; }
+    this.reloadT = g.reload; this.reloadItem = it;
+    G.vm.reload(g.reload);
+    G.audio.play('reload', { len: g.reload });
+  }
+  finishReload() {
+    const it = this.reloadItem, d = it && ITEMS[it.id];
+    this.reloadItem = null;
+    if (!d || it !== this.held()) return;
+    const need = d.gun.mag - (it.mag || 0);
+    const n = Math.min(need, G.inv.count(d.gun.ammo));
+    if (n > 0 && G.inv.take(d.gun.ammo, n)) it.mag = (it.mag || 0) + n;
+    G.hud.refreshHotbar();
+  }
+  fireGun() {
+    const it = this.held(), d = this.heldDef();
+    if (!d || !d.gun || this.gunCool > 0 || this.reloadT > 0) return false;
+    const g = d.gun;
+    if (!(it.mag > 0)) { G.audio.play('dry_fire'); this.gunCool = 0.3; if (G.inv.count(g.ammo) > 0) this.reload(); else G.hud.toast(`No ${ITEMS[g.ammo].name}`, 'warn'); return false; }
+    it.mag--;
+    this.gunCool = g.rate;
+    const fwd = this.forward();
+    const cam = G.camera;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    const moving = Math.min(1, (this.speed2d || 0) / 4);
+    const spread = g.spread * (this.aiming ? 0.5 : 1.2) * (1 + moving * 1.5) * (this.onGround ? 1 : 2.5);
+    const muzzle = this.eye().clone().addScaledVector(fwd, 0.6).addScaledVector(right, this.aiming ? 0 : 0.12).addScaledVector(up, -0.06);
+    for (let i = 0; i < g.pellets; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
+      const dir = fwd.clone().addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
+      G.fx.fire_projectile(g.arrow ? 'arrow' : 'bullet', this.eye().clone().addScaledVector(dir, 0.4), dir, g.speed, g.damage, g.arrow ? G.inv.newItem('arrow', 1) : null);
+    }
+    G.audio.play(g.sound);
+    if (!g.arrow) G.fx.muzzle(muzzle, fwd);
+    G.vm.fire(g.recoil);
+    this.pitch = Math.min(1.5, this.pitch + g.recoil * (this.aiming ? 0.6 : 1));
+    this.yaw += (Math.random() - 0.5) * g.recoil * 0.5;
+    this.shake(g.recoil * 2.5);
+    G.animals.noise(this.pos, g.arrow ? 20 : 90);
+    this.wear(1);
+    G.hud.refreshHotbar();
+    G.stats.shots = (G.stats.shots || 0) + 1;
+    return true;
   }
 
   fireBow() {
@@ -292,12 +348,14 @@ export class Player {
     switch (c.kind) {
       case 'hemp': return 'Pick up Hemp';
       case 'mushroom': return 'Pick up Mushroom';
+      case 'berry': return 'Pick Berries';
       case 'drop': return `Pick up ${ITEMS[c.ref.item.id].name}${c.ref.item.qty > 1 ? ' x' + c.ref.item.qty : ''}`;
       case 'bag': return 'Open ' + c.ref.container.name;
-      case 'crate': return 'Open Wooden Crate';
+      case 'crate': return c.ref.military ? 'Open Military Crate' : 'Open Wooden Crate';
       case 'deploy': {
         const d = c.ref;
         if (d.type === 'sleeping_bag') return null;
+        if (d.type === 'workbench') return 'Use Workbench';
         return 'Open ' + ITEMS[d.type].name;
       }
       case 'piece': if (PIECES[c.ref.type].door) return c.ref.target ? 'Close Door' : 'Open Door'; return null;
@@ -318,10 +376,11 @@ export class Player {
     switch (c.kind) {
       case 'hemp': G.nature.pickHemp(c.ref); break;
       case 'mushroom': G.nature.pickMush(c.ref); break;
+      case 'berry': G.nature.pickBerry(c.ref); break;
       case 'drop': G.fx.pickDrop(c.ref); break;
       case 'bag': G.fx.pickDrop(c.ref); break;
-      case 'crate': { const cr = c.ref; G.ui.openLoot(cr.container, () => G.nature.crateClosed(cr)); break; }
-      case 'deploy': if (c.ref.container) G.ui.openLoot(c.ref.container); break;
+      case 'crate': { const cr = c.ref; G.ui.openLoot(cr.container, () => cr.military ? G.monument.closed(cr) : G.nature.crateClosed(cr)); break; }
+      case 'deploy': if (c.ref.container) G.ui.openLoot(c.ref.container); else if (c.ref.type === 'workbench') G.ui.open(); break;
       case 'piece': if (PIECES[c.ref.type].door) G.building.toggleDoor(c.ref); break;
     }
   }
@@ -550,6 +609,19 @@ export class Player {
       else if (d.tool && !(d.throwable && this.aiming)) this.startSwing(d.tool);
       else if (d.hammer) this.startSwing({ swing: 0.6, hit: 0.4, damage: 2, tree: 0, ore: 0, flesh: 0.1, range: 3.5 });
     }
+    // guns: cooldown, reload, eoka flint strikes
+    this.gunCool = (this.gunCool || 0) - dt;
+    if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) this.finishReload(); }
+    if (d && d.gun && d.id === 'eoka' && this.lmb && locked && !G.hud.radial) {
+      this._strike = (this._strike || 0) - dt;
+      if (this._strike <= 0 && this.gunCool <= 0 && this.reloadT <= 0) {
+        this._strike = 0.28;
+        if (!(it.mag > 0)) this.fireGun();
+        else if (Math.random() < d.gun.flint) this.fireGun();
+        else { G.audio.play('flint'); G.vm.strike(); G.fx.burst(this.eye().clone().addScaledVector(this.forward(), 0.5), { count: 4, color: [1, 0.8, 0.4], speed: 1.5, size: 0.02, life: 0.2, additive: true }); }
+      }
+    }
+    if (!d || !d.gun) { if (this.reloadT > 0) { this.reloadT = 0; this.reloadItem = null; } }
     // bow draw
     this.bowCool -= dt;
     if (d && d.bow && this.aiming && this.rmb) this.bowDraw = Math.min(1, this.bowDraw + dt / 0.9);
@@ -590,6 +662,7 @@ export class Player {
     const txt = this.describeTarget(t);
     let extra = '';
     if (d && d.bow) extra = `<span class="muted">Arrows: ${G.inv.count('arrow')} · Hold RMB to draw, LMB to fire</span>`;
+    else if (d && d.gun) extra = `<span class="muted">${this.reloadT > 0 ? 'Reloading…' : d.id === 'eoka' ? 'Hold LMB to strike the flint · R reload · RMB aim' : 'LMB fire · R reload · RMB aim'}</span>`;
     else if (d && d.throwable) extra = `<span class="muted">Hold RMB + LMB to throw</span>`;
     else if (d && d.hammer) extra = `<span class="muted">LMB: repair · Hold RMB on a structure: upgrade / demolish</span>`;
     else if (d && (d.food || d.med)) extra = `<span class="muted">LMB: ${d.food ? 'eat' : 'use'}</span>`;
@@ -632,7 +705,7 @@ export class Player {
     const roll = G.dead ? 0.8 : lerp(0.6, 0, wake) + Math.sin(this._bob * 0.5) * 0.004 * sp;
     cam.rotation.set(this.pitch + (Math.random() - 0.5) * sh * 0.1 + lerp(-0.4, 0, wake), this.yaw + (Math.random() - 0.5) * sh * 0.1, roll, 'YXZ');
     const d = this.heldDef();
-    const zoom = d && d.bow && this.bowDraw > 0 ? lerp(G.settings.fov, G.settings.fov - 18, this.bowDraw) : (d && d.throwable && this.aiming ? G.settings.fov - 8 : G.settings.fov);
+    const zoom = d && d.bow && this.bowDraw > 0 ? lerp(G.settings.fov, G.settings.fov - 18, this.bowDraw) : (d && d.gun && this.aiming && this.rmb ? G.settings.fov - (d.id === 'crossbow' ? 30 : 20) : (d && d.throwable && this.aiming ? G.settings.fov - 8 : G.settings.fov));
     if (Math.abs(cam.fov - zoom) > 0.05) { cam.fov += (zoom - cam.fov) * Math.min(1, dt * 10); cam.updateProjectionMatrix(); }
     G.vm.mouse(this.mdx, this.mdy); this.mdx = 0; this.mdy = 0;
   }

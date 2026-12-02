@@ -144,8 +144,8 @@ export class Nature {
       if (rng() > 0.03 + b * 0.6) continue;
       const h = this.okGround(x, z, { minH: 1.6, maxSlope: 0.5, road: 4 });
       if (h === null || !this.claim(x, z, 1.4)) continue;
-      const metal = rng() < 0.4;
-      this.nodes.push({ kind: metal ? 'metal' : 'stone', x, y: h - 0.2, z, s: 0.95 + rng() * 0.35, rot: rng() * 6.28, sy: 0.75 + rng() * 0.2, alive: true, respawn: 0 });
+      const kr = rng();
+      this.nodes.push({ kind: kr < 0.33 ? 'metal' : kr < 0.58 ? 'sulfur' : 'stone', x, y: h - 0.2, z, s: 0.95 + rng() * 0.35, rot: rng() * 6.28, sy: 0.75 + rng() * 0.2, alive: true, respawn: 0 });
     }
     // decorative boulders
     for (let i = 0; i < 9000 && this.boulders.length < 170; i++) {
@@ -193,6 +193,16 @@ export class Nature {
       if (h === null) continue;
       this.ferns.push({ x, y: h, z, rot: rng() * 6.28, s: 0.9 + rng() * 0.9 });
     }
+    // berry bushes along forest edges
+    this.berries = [];
+    for (let i = 0; i < 12000 && this.berries.length < 160; i++) {
+      const [x, z] = rp();
+      const f = forestAt(x, z);
+      if (f < 0.15 || f > 0.75 || rng() > 0.5) continue;
+      const h = this.okGround(x, z, { minH: 2.8, maxSlope: 0.35, road: 3 });
+      if (h === null || !this.claim(x, z, 1)) continue;
+      this.berries.push({ x, y: h, z, rot: rng() * 6.28, s: 0.9 + rng() * 0.4, alive: true, respawn: 0 });
+    }
     // decorative bushes
     for (let i = 0; i < 12000 && this.bushes.length < 1200; i++) {
       const [x, z] = rp();
@@ -235,11 +245,11 @@ export class Nature {
     // ore nodes: scanned rocks; metal ore gets rusty mineral veins in its shader
     const nodeModels = [A.models.stone_01, A.models.rock_07];
     this.nodeVariants = [];
-    for (const kind of ['stone', 'metal']) {
+    for (const kind of ['stone', 'metal', 'sulfur']) {
       nodeModels.forEach((model, vi) => {
         const list = this.nodes.filter((n, k) => n.kind === kind && k % nodeModels.length === vi);
         const mi = new MultiInst(model, list.length, true);
-        if (kind === 'metal') for (const m of mi.meshes) m.material = oreify(m.material);
+        if (kind !== 'stone') for (const m of mi.meshes) m.material = oreify(m.material, kind);
         list.forEach((n, i) => { n.idx = i; n.mesh = mi; n.model = model; n.geo = model.parts[0].geometry; n.norm = 1.9 / footprint(model); });
         this.nodeVariants.push(mi);
       });
@@ -261,6 +271,8 @@ export class Nature {
       return mi;
     });
 
+    this.berryMesh = this.inst(crossedPlanes(1.5, 1.3, 3, -0.1), MAT.berryBush, this.berries.length, false);
+    this.berries.forEach((b, i) => { b.idx = i; this.spawnBerry(b); });
     // hemp: the scanned fern, stretched tall and lightened so it reads as a distinct plant
     const hm = A.models.fern_02;
     this.hempMesh = new MultiInst(hm, this.hemps.length, false);
@@ -449,7 +461,7 @@ export class Nature {
     const sc = n.s * n.norm, sy = sc * (0.85 + n.sy * 0.2);
     n.sc = sc; n.scy = sy;
     setInst(n.mesh, n.idx, n.x, n.y, n.z, n.rot, sc, sy, sc);
-    n.alive = true; n.left = Math.round((n.kind === 'metal' ? 160 : 260) * n.s); n.glintPos = null; n.streak = 0; n.shrink = 0;
+    n.alive = true; n.left = Math.round((n.kind === 'stone' ? 260 : 160) * n.s); n.glintPos = null; n.streak = 0; n.shrink = 0;
     dummy.position.set(n.x, n.y, n.z); dummy.rotation.set(0, n.rot, 0); dummy.scale.set(sc, sy, sc); dummy.updateMatrix();
     n.matrix = dummy.matrix.clone();
     const r = footprint(n.model) * sc * 0.5;
@@ -470,6 +482,18 @@ export class Nature {
     setInst(this.hempMesh, h.idx, h.x, h.y - 0.05, h.z, h.rot, this.hempScale, this.hempScale * 2.6, this.hempScale);
     h.alive = true;
     h.col = G.physics.add({ shape: 'sphere', x: h.x, y: h.y + 0.7, z: h.z, r: 0.55, solid: false, ray: true, kind: 'hemp', ref: h });
+  }
+  spawnBerry(b) {
+    setInst(this.berryMesh, b.idx, b.x, b.y, b.z, b.rot, b.s);
+    b.alive = true;
+    b.col = G.physics.add({ shape: 'sphere', x: b.x, y: b.y + 0.6, z: b.z, r: 0.75, solid: false, ray: true, kind: 'berry', ref: b });
+  }
+  pickBerry(b) {
+    b.alive = false; b.respawn = 240;
+    hideInst(this.berryMesh, b.idx);
+    G.physics.remove(b.col);
+    G.inv.give('berries', 3 + Math.floor(Math.random() * 3));
+    G.audio.play('step_grass', { pos: new THREE.Vector3(b.x, b.y + 0.5, b.z) });
   }
   spawnMush(m) {
     setInst(this.mushMesh, m.idx, m.x, m.y, m.z, m.rot, m.s * 1.6);
@@ -589,7 +613,7 @@ export class Nature {
       n.left -= a; G.inv.give('stone', a);
     } else {
       const a = Math.min(n.left, Math.max(1, Math.round(7 * mult)));
-      n.left -= a; G.inv.give('metal_ore', a);
+      n.left -= a; G.inv.give(n.kind === 'sulfur' ? 'sulfur_ore' : 'metal_ore', a);
       const s = Math.max(1, Math.round(3 * mult)); G.inv.give('stone', s);
     }
     if (n.left <= 0) {
@@ -630,6 +654,7 @@ export class Nature {
   }
 
   hitCrate(c, dmg, point) {
+    if (c.military) { G.audio.play('barrel_hit', { pos: point, pitch: 0.6 }); return; }
     c.hp -= dmg;
     G.audio.play('chop', { pos: point, pitch: 1.3 });
     G.fx.burst(point, { count: 6, color: [0.6, 0.45, 0.25], speed: 3, size: 0.06, life: 0.6, gravity: 9 });
@@ -740,6 +765,7 @@ export class Nature {
       for (const n of this.nodes) if (!n.alive && n.shrink <= 0 && (n.respawn -= step) <= 0 && far(n)) this.spawnNode(n);
       for (const h of this.hemps) if (!h.alive && (h.respawn -= step) <= 0 && far(h, 15)) this.spawnHemp(h);
       for (const m of this.mushrooms) if (!m.alive && (m.respawn -= step) <= 0 && far(m, 15)) this.spawnMush(m);
+      for (const b of this.berries) if (!b.alive && (b.respawn -= step) <= 0 && far(b, 15)) this.spawnBerry(b);
       for (const b of this.barrels) if (!b.alive && (b.respawn -= step) <= 0 && far(b)) this.spawnBarrel(b);
       for (const c of this.crates) if (!c.alive && (c.respawn -= step) <= 0 && far(c)) this.spawnCrate(c);
     }

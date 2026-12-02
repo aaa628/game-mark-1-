@@ -65,6 +65,33 @@ const GradeShader = {
     }`,
 };
 
+// Screen-space light shafts: march from each pixel toward the sun accumulating very bright
+// (sky / sun) samples, so trees and buildings cast visible rays through haze.
+const GodRayShader = {
+  uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uStrength: { value: 0 }, uTint: { value: new THREE.Color(1, 0.9, 0.7) } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec2 uSun; uniform float uStrength; uniform vec3 uTint;
+    varying vec2 vUv;
+    void main(){
+      vec4 base = texture2D(tDiffuse, vUv);
+      if (uStrength < 0.002) { gl_FragColor = base; return; }
+      vec2 delta = (uSun - vUv) / 36.0;
+      vec2 uv = vUv;
+      float decay = 1.0;
+      vec3 acc = vec3(0.0);
+      for (int i = 0; i < 36; i++) {
+        uv += delta;
+        vec3 s = texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).rgb;
+        float l = dot(s, vec3(0.299, 0.587, 0.114));
+        acc += s * smoothstep(0.85, 2.5, l) * decay;
+        decay *= 0.965;
+      }
+      float fall = 1.0 - smoothstep(0.0, 0.9, length(uSun - vUv));
+      gl_FragColor = vec4(base.rgb + acc / 36.0 * uStrength * uTint * (0.35 + fall), base.a);
+    }`,
+};
+
 export class Post {
   constructor() {
     const R = G.renderer;
@@ -75,6 +102,9 @@ export class Post {
     this.composer = new EffectComposer(R, rt);
     this.composer.addPass(new RenderPass(G.scene, G.camera));
     this.composer.addPass(new ViewModelPass());
+    this.rays = new ShaderPass(GodRayShader);
+    this.rays.enabled = q === 'high' || q === 'ultra';
+    this.composer.addPass(this.rays);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(this.size.x / 2, this.size.y / 2), 0.2, 0.45, 1.05);
     this.bloom.enabled = q !== 'medium';
     this.composer.addPass(this.bloom);
@@ -106,6 +136,18 @@ export class Post {
     u.uWarm.value = Math.max(0, 1 - Math.abs(e - 0.08) / 0.2) * 0.9;
     u.uSat.value = lerp(0.8, 1.06, sky.daylight);
     u.uFringe.value = 1 + (P && P.health < 30 ? (30 - P.health) / 10 : 0);
+    // god rays toward the sun when it is on screen
+    if (this.rays.enabled) {
+      const cam = G.camera, sd = sky.sunDir;
+      const fwd = new THREE.Vector3(); cam.getWorldDirection(fwd);
+      const facing = fwd.dot(sd);
+      const sp = cam.position.clone().addScaledVector(sd, 500).project(cam);
+      const ru = this.rays.uniforms;
+      ru.uSun.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5);
+      const W = G.weather || { cloud: 0 };
+      ru.uStrength.value = facing > 0 && sd.y > -0.02 ? Math.pow(facing, 3) * 1.6 * Math.min(1, sd.y * 6 + 0.3) * (1 - W.cloud * 0.9) * (P && P.camUnderwater ? 0 : 1) : 0;
+      ru.uTint.value.copy(sky.skyUniforms.uSunCol.value);
+    }
     this.composer.render(dt);
   }
 }

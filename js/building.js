@@ -589,6 +589,16 @@ export class Building {
         break;
       }
       case 'wood_box': add(boxGeo(1.1, 0.6, 0.62, 0.8), MAT.planks, 0, 0.3, 0); add(boxGeo(1.14, 0.06, 0.66, 1), MAT.woodgrain, 0, 0.6, 0); break;
+      case 'workbench': {
+        add(boxGeo(1.6, 0.08, 0.75, 1), MAT.planks, 0, 0.86, 0);
+        for (const [x, z] of [[-0.72, -0.3], [0.72, -0.3], [-0.72, 0.3], [0.72, 0.3]]) add(boxGeo(0.08, 0.84, 0.08, 1), MAT.woodgrain, x, 0.42, z);
+        add(boxGeo(1.44, 0.05, 0.6, 1), MAT.planks, 0, 0.25, 0);
+        add(boxGeo(0.34, 0.16, 0.18, 1), MAT.metalDark, -0.45, 0.98, 0.1);   // vise
+        const saw = add(new THREE.BoxGeometry(0.45, 0.12, 0.005), MAT.metalLight, 0.25, 0.92, -0.15); saw.rotation.y = 0.3;
+        add(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 6).rotateZ(Math.PI / 2), MAT.woodgrain, 0.5, 0.93, 0.15);
+        add(boxGeo(0.5, 0.35, 0.35, 1), MAT.rust, 0.4, 0.42, 0);              // scrap pile under the bench
+        break;
+      }
       case 'sleeping_bag': {
         const b = add(new THREE.CapsuleGeometry(0.35, 1.4, 4, 10), MAT.sleepBag, 0, 0.1, 0);
         b.rotation.x = Math.PI / 2; b.scale.set(1, 1, 0.3);
@@ -614,7 +624,7 @@ export class Building {
     const p = hit.point;
     const yaw = -G.player.yaw + this.rot * Math.PI / 2;
     res.pos = p.clone(); res.yaw = yaw; res.support = hit.col && hit.col.kind === 'piece' ? hit.col.ref : null;
-    const r = type === 'wood_box' ? 0.55 : type === 'sleeping_bag' ? 0.5 : type === 'tool_cupboard' ? 0.45 : 0.55;
+    const r = type === 'wood_box' ? 0.55 : type === 'sleeping_bag' ? 0.5 : type === 'tool_cupboard' ? 0.45 : type === 'workbench' ? 0.85 : 0.55;
     const h = type === 'furnace' ? 1.8 : type === 'tool_cupboard' ? 1.7 : 0.6;
     if (hit.normal.y < 0.8) res.reason = 'Surface too steep';
     else if (type === 'tool_cupboard' && !(res.support && PIECES[res.support.type].cell)) res.reason = 'Must be placed on a foundation or floor';
@@ -654,7 +664,7 @@ export class Building {
     switch (type) {
       case 'campfire':
         c({ shape: 'cyl', x: pos.x, z: pos.z, r: 0.6, y0: pos.y - 0.2, y1: pos.y + 0.3, solid: true, ray: true });
-        d.container = this.mkContainer(d, 'Camp Fire', 6, 'Wood is fuel. Raw Meat cooks over time.');
+        d.container = this.mkContainer(d, 'Camp Fire', 6, 'Wood is fuel (leaves Charcoal). Raw Meat cooks over time.');
         d.light = new THREE.PointLight(0xff8833, 0, 22, 2);
         d.light.position.set(pos.x, pos.y + 0.7, pos.z);
         G.scene.add(d.light);
@@ -663,7 +673,7 @@ export class Building {
         break;
       case 'furnace':
         c({ shape: 'cyl', x: pos.x, z: pos.z, r: 0.72, y0: pos.y - 0.2, y1: pos.y + 1.85, solid: true, ray: true });
-        d.container = this.mkContainer(d, 'Furnace', 6, 'Wood is fuel. Metal Ore smelts into Metal Fragments.');
+        d.container = this.mkContainer(d, 'Furnace', 6, 'Wood is fuel. Smelts Metal Ore and Sulfur Ore. Burnt wood leaves Charcoal.');
         d.light = new THREE.PointLight(0xff7722, 0, 8, 2);
         d.light.position.set(pos.x - Math.sin(yaw) * 0.8, pos.y + 0.4, pos.z + Math.cos(yaw) * 0.8);
         G.scene.add(d.light);
@@ -674,6 +684,10 @@ export class Building {
         c(boxPoly(pos.x, pos.z, 0.4, 0.25, yaw, pos.y, pos.y + 1.7));
         d.container = this.mkContainer(d, 'Tool Cupboard', 12, `Grants building privilege within ${TC_RADIUS}m and prevents decay.`);
         G.hud.toast('Building privilege established', 'good');
+        break;
+      case 'workbench':
+        c(boxPoly(pos.x, pos.z, 0.8, 0.38, yaw, pos.y, pos.y + 0.92));
+        G.hud.toast('Workbench placed - advanced recipes unlocked nearby', 'good');
         break;
       case 'wood_box':
         c(boxPoly(pos.x, pos.z, 0.55, 0.31, yaw, pos.y, pos.y + 0.62));
@@ -708,6 +722,7 @@ export class Building {
     }
     if (d.on === on) return;
     d.on = on;
+    if (on && d.type === 'campfire') G.stats.fireLit = true;
     G.audio.setFire(d.sound, on);
     G.audio.play(on ? 'fire_on' : 'fire_off', { pos: d.pos });
     if (d.mesh.userData.mouth) d.mesh.userData.mouth.material.emissive.setHex(on ? 0xff5510 : 0x000000);
@@ -742,6 +757,7 @@ export class Building {
   }
 
   sleepingBags() { return this.deploys.filter(d => d.type === 'sleeping_bag'); }
+  nearWorkbench(p, r = 4) { return this.deploys.some(d => d.type === 'workbench' && d.pos.distanceTo(p) < r); }
 
   // ------------------------------------------------------------ update
   processContainer(d, dt) {
@@ -763,6 +779,7 @@ export class Building {
       const w = find('wood');
       if (w < 0) { this.setFire(d, false); return; }
       take(w);
+      if (Math.random() < 0.6) addOut('charcoal');
     }
     d.cookT += dt;
     if (d.type === 'campfire') {
@@ -781,7 +798,8 @@ export class Building {
       if (d.cookT >= 2) {
         d.cookT = 0;
         const o = find('metal_ore');
-        if (o >= 0 && addOut('metal_frags')) take(o);
+        if (o >= 0) { if (addOut('metal_frags')) take(o); }
+        else { const s = find('sulfur_ore'); if (s >= 0 && addOut('sulfur')) take(s); }
       }
     }
   }

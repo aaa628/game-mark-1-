@@ -11,6 +11,7 @@ const G = {
   paused: true,
   invOpen: false,
   dead: false,
+  stats: {},
   settings: {
     quality: 'high',
     sensitivity: 1.0,

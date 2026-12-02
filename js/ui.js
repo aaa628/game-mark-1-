@@ -263,6 +263,7 @@ export class UI {
       const have = G.inv.count(id);
       h += `<tr class="${have >= n * this.craftN ? 'ok' : 'bad'}"><td>${ITEMS[id].name}</td><td>${n * this.craftN}</td><td>${have}</td></tr>`;
     }
+    if (r.wb) h += `<tr class="${G.building.nearWorkbench(G.player.pos) ? 'ok' : 'bad'}"><td colspan=3>Requires standing near a Workbench</td></tr>`;
     if (r.needWater) h += `<tr class="${G.player.nearFreshWater() ? 'ok' : 'bad'}"><td colspan=3>Requires standing at fresh water (pond)</td></tr>`;
     h += '</table>';
     h += `<div class="ri-foot"><span class="muted">Time ${r.time * this.craftN}s</span>

@@ -36,7 +36,7 @@ export class ViewModel {
     this.swingT = -1; this.swingDur = 0.7;
     this.useT = -1; this.useDur = 1;
     this.equipT = 1;
-    this.impactT = 0; this.fireT = 0;
+    this.impactT = 0; this.fireT = 0; this.reloadT = -1; this.kick = 0;
     this.sway = new THREE.Vector2(); this.swayV = new THREE.Vector2();
     this.walkPh = 0;
     this.flames = [];
@@ -138,6 +138,46 @@ export class ViewModel {
       case 'beans': add(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 12), MAT.metalLight, 0, 0.05, 0); add(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 12), MAT.barrelRed, 0, 0.05, 0); break;
       case 'water_bottle': add(new THREE.CylinderGeometry(0.03, 0.03, 0.16, 10), new THREE.MeshStandardMaterial({ color: 0x8fc4f0, transparent: true, opacity: 0.7, roughness: 0.1 }), 0, 0.07, 0); add(new THREE.CylinderGeometry(0.012, 0.012, 0.03, 8), MAT.barrelBlue, 0, 0.16, 0); break;
       case 'bandage': add(new THREE.CylinderGeometry(0.035, 0.035, 0.06, 12).rotateZ(Math.PI / 2), MAT.white, 0, 0.04, 0); break;
+      case 'revolver': {
+        // barrel points along -z; grip below the hand origin
+        const steel = MAT.metalDark, blued = MAT.metalLight;
+        add(new THREE.CylinderGeometry(0.011, 0.012, 0.2, 12).rotateX(Math.PI / 2), steel, 0, 0.06, -0.15);
+        add(new THREE.BoxGeometry(0.022, 0.014, 0.2), steel, 0, 0.074, -0.15);                   // top rib
+        add(new THREE.BoxGeometry(0.004, 0.012, 0.01), steel, 0, 0.086, -0.245);                // front sight
+        const drum = add(new THREE.CylinderGeometry(0.027, 0.027, 0.045, 6).rotateX(Math.PI / 2), blued, 0, 0.055, -0.03);
+        for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; add(new THREE.CylinderGeometry(0.006, 0.006, 0.047, 6).rotateX(Math.PI / 2), MAT.charcoal, Math.cos(a) * 0.016, 0.055 + Math.sin(a) * 0.016, -0.03); }
+        g.userData.drum = drum;
+        add(new THREE.BoxGeometry(0.026, 0.05, 0.07), steel, 0, 0.05, 0.02);                    // frame
+        add(new THREE.BoxGeometry(0.008, 0.02, 0.012), steel, 0, 0.085, 0.05).rotation.x = -0.6; // hammer
+        const grip = add(new THREE.BoxGeometry(0.03, 0.1, 0.04), MAT.woodgrain, 0, -0.01, 0.06); grip.rotation.x = 0.35;
+        add(new THREE.TorusGeometry(0.018, 0.003, 6, 12, Math.PI), steel, 0, 0.02, 0.015).rotation.set(Math.PI / 2, 0, Math.PI);
+        g.userData.muzzle = new THREE.Vector3(0, 0.06, -0.26);
+        break;
+      }
+      case 'eoka': {
+        add(new THREE.CylinderGeometry(0.02, 0.02, 0.26, 10).rotateX(Math.PI / 2), MAT.rust, 0, 0.05, -0.12);
+        add(new THREE.BoxGeometry(0.05, 0.05, 0.18), MAT.woodgrain, 0, 0.03, 0.02);
+        for (const z of [-0.05, 0.03]) add(new THREE.CylinderGeometry(0.027, 0.027, 0.025, 10).rotateX(Math.PI / 2), MAT.burlap, 0, 0.05, z);
+        add(new THREE.BoxGeometry(0.012, 0.03, 0.03), MAT.rockPlain, 0, 0.085, 0.06);            // flint
+        const gr = add(new THREE.BoxGeometry(0.035, 0.11, 0.045), MAT.woodgrain, 0, -0.03, 0.09); gr.rotation.x = 0.3;
+        g.userData.muzzle = new THREE.Vector3(0, 0.05, -0.26);
+        break;
+      }
+      case 'crossbow': {
+        add(new THREE.BoxGeometry(0.05, 0.05, 0.62), MAT.woodgrain, 0, 0.04, -0.12);
+        const st = add(new THREE.BoxGeometry(0.045, 0.12, 0.05), MAT.woodgrain, 0, -0.02, 0.12); st.rotation.x = 0.3;
+        const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-0.32, 0.05, -0.33), new THREE.Vector3(0, 0.05, -0.47), new THREE.Vector3(0.32, 0.05, -0.33));
+        add(new THREE.TubeGeometry(curve, 16, 0.012, 6), MAT.metalDark);
+        const sm = new THREE.MeshBasicMaterial({ color: 0xd8d0c0 });
+        const s1 = add(new THREE.CylinderGeometry(0.0025, 0.0025, 1, 4), sm), s2 = add(new THREE.CylinderGeometry(0.0025, 0.0025, 1, 4), sm);
+        const bolt = new THREE.Group();
+        bolt.add(new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.4, 5).rotateX(Math.PI / 2).translate(0, 0, -0.2), MAT.woodgrain));
+        bolt.add(new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.04, 6).rotateX(-Math.PI / 2).translate(0, 0, -0.42), MAT.metalDark));
+        g.add(bolt);
+        g.userData.xbow = { s1, s2, bolt, l: new THREE.Vector3(-0.32, 0.05, -0.33), r: new THREE.Vector3(0.32, 0.05, -0.33) };
+        g.userData.muzzle = new THREE.Vector3(0, 0.07, -0.45);
+        break;
+      }
       default: {
         const m = new THREE.Mesh(G.fx.dropGeo, G.fx.iconMat(id));
         m.scale.setScalar(0.4); m.position.set(0, 0.04, -0.02);
@@ -164,10 +204,24 @@ export class ViewModel {
       else this.itemHolder.add(this.cur);
     }
     this.equipT = 0;
-    this.swingT = -1; this.useT = -1;
+    this.swingT = -1; this.useT = -1; this.reloadT = -1; this.kick = 0;
   }
 
   swing(dur) { this.swingT = 0; this.swingDur = dur; }
+  fire(recoil) {
+    this.kick = Math.min(1, (this.kick || 0) + recoil * 8);
+    const m = this.cur && this.cur.userData.muzzle;
+    if (m) {
+      if (!this.flash) {
+        this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.flame, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: 0xffd090 }));
+        this.flash.scale.setScalar(0.16);
+      }
+      this.cur.add(this.flash); this.flash.position.copy(m); this.flash.material.rotation = Math.random() * 6; this.flashT = 0.05;
+      this.torchFlash = 0.06;
+    }
+  }
+  reload(dur) { this.reloadT = 0; this.reloadDur = dur; }
+  strike() { this.strikeT = 0.15; }
   use(dur) { this.useT = 0; this.useDur = dur; }
   impact() { this.impactT = 0.15; }
   fireBow() { this.fireT = 0.25; }
@@ -189,7 +243,8 @@ export class ViewModel {
     // extra light from nearby fires
     const fire = G.building.nearestFire(P.pos, 8);
     const fireI = fire ? 2.5 * (1 - fire.dist / 8) : 0;
-    this.torchL.intensity = (d && d.torch ? 0.9 + Math.random() * 0.1 : 0) + fireI;
+    this.torchFlash = Math.max(0, (this.torchFlash || 0) - dt);
+    this.torchL.intensity = (d && d.torch ? 0.9 + Math.random() * 0.1 : 0) + fireI + (this.torchFlash > 0 ? 6 : 0);
     if (this.cur && this.cur.userData.flames) {
       this.rig.updateMatrixWorld(true);
       this.torchL.position.setFromMatrixPosition(this.cur.userData.flames[0].matrixWorld);
@@ -228,6 +283,23 @@ export class ViewModel {
     if (id === 'stone_hatchet' || id === 'metal_hatchet' || id === 'hammer') { px = 0.3; py = -0.36; pz = -0.55; rx = 0.05; ry = 0.1; rz = 0.12; }
     if (id === 'wooden_spear') { px = 0.25; py = -0.35; pz = -0.4; rx = -0.9; ry = 0.15; }
     if (d && (d.food || d.med)) { px = 0.22; py = -0.24; pz = -0.38; rx = 0.1; }
+    if (d && d.gun) {
+      const ads = P.aiming && P.rmb && !(this.reloadT >= 0 && this.reloadT < 1) ? 1 : 0;
+      this._ads = lerp(this._ads || 0, ads, Math.min(1, dt * 12));
+      const A2 = this._ads;
+      const hip = id === 'crossbow' ? [0.11, -0.15, -0.3] : [0.13, -0.15, -0.34];
+      const aim = id === 'crossbow' ? [0, -0.115, -0.22] : [0, -0.088, -0.3];
+      px = lerp(hip[0], aim[0], A2); py = lerp(hip[1], aim[1], A2); pz = lerp(hip[2], aim[2], A2);
+      rx = lerp(0.02, 0, A2); ry = lerp(0.06, 0, A2); rz = lerp(-0.04, 0, A2);
+      this.rArm.visible = A2 < 0.5;
+      if (this.cur && this.cur.userData.xbow) {
+        const xb = this.cur.userData.xbow, it = G.inv.hotbar.slots[P.slot];
+        const loaded = it && it.mag > 0;
+        const nock = new THREE.Vector3(0, 0.07, loaded ? -0.02 : -0.3);
+        seg(xb.s1, xb.l, nock); seg(xb.s2, xb.r, nock);
+        xb.bolt.visible = !!loaded; xb.bolt.position.set(0, 0.075, -0.02);
+      }
+    } else this.rArm.visible = true;
     // sprint pose
     px += spr * -0.04; py += spr * -0.05; rx += spr * -0.35; ry += spr * 0.5; rz += spr * 0.3;
     // spear aim (raise for throw)
@@ -249,6 +321,17 @@ export class ViewModel {
         rx += a * 0.9 + b * -1.2; ry += a * 0.2 + b * -0.1; rz += a * -0.3 + b * 0.35;
       }
     }
+    // gun recoil / reload / flint strike
+    if (this.kick > 0) { pz += this.kick * 0.07; rx += this.kick * 0.35; py += this.kick * 0.015; this.kick = Math.max(0, this.kick - dt * 7); }
+    if (this.reloadT >= 0 && this.reloadT < 1) {
+      this.reloadT += dt / this.reloadDur;
+      const k = Math.sin(Math.min(1, this.reloadT) * Math.PI);
+      rx -= k * 0.55; rz += k * 0.7; py -= k * 0.08; px -= k * 0.05;
+      if (this.cur && this.cur.userData.drum) this.cur.userData.drum.rotation.z += dt * 6 * k;
+      if (this.reloadT >= 1) this.reloadT = -1;
+    }
+    if (this.strikeT > 0) { this.strikeT -= dt; py += Math.sin(this.strikeT * 60) * 0.006; rz += Math.sin(this.strikeT * 40) * 0.03; }
+    if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0 && this.flash && this.flash.parent) this.flash.parent.remove(this.flash); }
     // use (eat/bandage)
     if (this.useT >= 0) {
       const t = this.useT;

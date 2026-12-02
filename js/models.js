@@ -5,6 +5,7 @@ import { hash2, mulberry32 } from './noise.js';
 import { A } from './assets.js';
 
 export const windUniform = { value: 0 };
+export const weatherUniforms = { uWet: { value: 0 } };
 
 export function mergeGeos(geos) {
   const parts = geos.map(g => (g.index ? g.toNonIndexed() : g));
@@ -266,7 +267,9 @@ export function rockify(mat, scale = 0.35, moss = 1) {
 }
 
 // Metal ore: rusty mineral veins + metallic glints painted onto a scanned rock material
-export function oreify(base) {
+export function oreify(base, kind = 'metal') {
+  const vc = kind === 'sulfur' ? 'vec3(0.85, 0.72, 0.12)' : 'vec3(0.55, 0.27, 0.1)';
+  const vs = kind === 'sulfur' ? '0.62, 0.7' : '0.58, 0.68';
   const mat = base.clone();
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
@@ -281,14 +284,14 @@ export function oreify(base) {
                      mix(mix(oh(i + vec3(0,0,1)), oh(i + vec3(1,0,1)), f.x), mix(oh(i + vec3(0,1,1)), oh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         float vein = on(vOreP * 6.0) * 0.6 + on(vOreP * 15.0) * 0.4;
-        float oreMask = smoothstep(0.58, 0.68, vein);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.27, 0.1) * (0.7 + on(vOreP * 40.0) * 0.6), oreMask);`)
+        float oreMask = smoothstep(${vs}, vein);
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${vc} * (0.7 + on(vOreP * 40.0) * 0.6), oreMask);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = mix(metalnessFactor, 0.85, oreMask * step(0.6, on(vOreP * 30.0)));`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.35, oreMask * 0.6);`);
   };
-  mat.customProgramCacheKey = () => 'ore';
+  mat.customProgramCacheKey = () => 'ore' + kind;
   return mat;
 }
 
@@ -305,6 +308,22 @@ export function buildMaterials() {
   MAT.pine = addWind(std({ map: A.tex.pine_frond, normalMap: A.tex.pine_frond_nor, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), 0.012, 3, { trans: 0.55 });
   MAT.leaves = addWind(std({ map: A.tex.leaf_cluster, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.7 }), 0.014, 3, { trans: 0.65 });
   MAT.bush = addWind(std({ map: A.tex.bush_cluster, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.7 }), 0.06, 0, { trans: 0.55, ao: 0.45 });
+  {
+    const img = A.tex.bush_cluster.image;
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    const data = x.getImageData(0, 0, c.width, c.height).data;
+    for (let i = 0; i < 420; i++) {
+      const px = Math.random() * c.width, py = Math.random() * c.height;
+      if (data[((py | 0) * c.width + (px | 0)) * 4 + 3] < 200) continue;
+      const r = 5 + Math.random() * 5;
+      const g = x.createRadialGradient(px - r * 0.3, py - r * 0.3, 1, px, py, r);
+      g.addColorStop(0, '#ff9aa8'); g.addColorStop(0.35, '#c8182c'); g.addColorStop(1, '#5a0010');
+      x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, Math.PI * 2); x.fill();
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    MAT.berryBush = addWind(std({ map: t, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.6 }), 0.05, 0, { trans: 0.5, ao: 0.45 });
+  }
   MAT.hemp = addWind(std({ map: TEX.hemp, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), 0.06, 0, { trans: 0.5, ao: 0.4 });
   MAT.grass = addWind(new THREE.MeshStandardMaterial({ map: A.tex.grass_atlas, alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.9 }), 0.16, 0, { trans: 0.4, ao: 0.5 });
   MAT.rock = rockify(std({ color: 0x8c8780, map: TEX.rock.map, normalMap: TEX.rock.normal, roughness: 0.92 }), 0.22, 1);
@@ -322,6 +341,7 @@ export function buildMaterials() {
   MAT.woodgrain = pbr('build_twig');
   MAT.twig = std({ map: TEX.twig, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95 });
   MAT.stoneBlocks = pbr('build_stone');
+  MAT.concrete = pbr('concrete');
   MAT.burlap = std({ map: TEX.burlap, roughness: 1 });
   MAT.skin = std({ map: TEX.skin, roughness: 0.7 });
   MAT.mushStem = std({ color: 0xe8dcc0, roughness: 0.8 });

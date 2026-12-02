@@ -229,6 +229,37 @@ class AudioSys {
         T(0.09, { freq: 230, freqEnd: 110, vol: 0.45, type: 'triangle' }); N(0.06, { filter: 'bandpass', freq: 1200, q: 1, vol: 0.3 }); break;
       case 'throw':
         N(0.4, { filter: 'bandpass', freq: 300, freqEnd: 1200, q: 2, vol: 0.25, attack: 0.05 }); break;
+      // ---------- firearms -------------
+      case 'revolver':
+        N(0.04, { filter: 'highpass', freq: 1500, vol: 1.0 });
+        N(0.5, { color: 'pink', filter: 'lowpass', freq: 2500, freqEnd: 300, vol: 0.9, attack: 0.002 });
+        T(0.25, { freq: 120, freqEnd: 45, vol: 0.8 });
+        N(1.4, { color: 'brown', filter: 'lowpass', freq: 600, vol: 0.35, attack: 0.05, at: 0.05 }); break;
+      case 'eoka':
+        N(0.06, { filter: 'highpass', freq: 900, vol: 1.0 });
+        N(0.8, { color: 'pink', filter: 'lowpass', freq: 1800, freqEnd: 200, vol: 1.0, attack: 0.002 });
+        T(0.4, { freq: 90, freqEnd: 35, vol: 0.9 });
+        N(1.8, { color: 'brown', filter: 'lowpass', freq: 500, vol: 0.4, attack: 0.08, at: 0.05 }); break;
+      case 'crossbow':
+        T(0.25, { freq: 260, freqEnd: 140, vol: 0.5, type: 'triangle' }); N(0.06, { filter: 'highpass', freq: 3000, vol: 0.4 });
+        T(0.12, { freq: 90, freqEnd: 60, vol: 0.5 }); break;
+      case 'dry_fire':
+        T(0.03, { freq: 2200, vol: 0.15, type: 'square', filter: 'bandpass', ffreq: 2500 }); break;
+      case 'flint':
+        N(0.08, { filter: 'bandpass', freq: 4000, q: 2, vol: 0.3 }); T(0.04, { freq: 1800, vol: 0.08, type: 'square', filter: 'bandpass', ffreq: 2000 }); break;
+      case 'reload': {
+        const L = opts.len || 2.5;
+        T(0.04, { freq: 900, vol: 0.12, type: 'square', filter: 'bandpass', ffreq: 1200, at: 0.15 });
+        for (let i = 0; i < 4; i++) T(0.03, { freq: 1500 + i * 80, vol: 0.1, type: 'square', filter: 'bandpass', ffreq: 1800, at: L * 0.3 + i * L * 0.1 });
+        T(0.05, { freq: 700, vol: 0.15, type: 'square', filter: 'bandpass', ffreq: 900, at: L * 0.9 }); break;
+      }
+      case 'ricochet':
+        T(0.35, { freq: 3200, freqEnd: 1400, vol: 0.12 }); N(0.05, { filter: 'highpass', freq: 3000, vol: 0.3 }); break;
+      case 'thunder':
+        N(5, { color: 'brown', filter: 'lowpass', freq: 400 * p, freqEnd: 120, vol: 1.0, attack: 0.02 });
+        N(3, { color: 'pink', filter: 'lowpass', freq: 900, freqEnd: 150, vol: 0.5, attack: 0.01 });
+        T(2.5, { freq: 45, freqEnd: 28, vol: 0.6, attack: 0.05 });
+        for (let i = 0; i < 6; i++) N(0.4, { color: 'brown', filter: 'lowpass', freq: 600, vol: rnd(0.3, 0.7), at: rnd(0.2, 2.5) }); break;
       // ---------- player -------------
       case 'hurt':
         T(0.25, { type: 'sawtooth', freq: 210, freqEnd: 140, filter: 'bandpass', ffreq: 700, q: 3, vol: 0.35, attack: 0.02 });
@@ -359,6 +390,22 @@ class AudioSys {
     ts.connect(this.torchFilter); this.torchFilter.connect(this.torchGain); this.torchGain.connect(this.sfx);
     this.torchOn = false;
     this.crackleTimer = 0;
+    // rain: hiss + low rumble of drops
+    const rs = this._loopSrc(this.white);
+    this.rainF = ctx.createBiquadFilter(); this.rainF.type = 'bandpass'; this.rainF.frequency.value = 2600; this.rainF.Q.value = 0.4;
+    this.rainG = ctx.createGain(); this.rainG.gain.value = 0;
+    rs.connect(this.rainF); this.rainF.connect(this.rainG); this.rainG.connect(this.amb);
+    const rs2 = this._loopSrc(this.pink);
+    this.rainF2 = ctx.createBiquadFilter(); this.rainF2.type = 'lowpass'; this.rainF2.frequency.value = 500;
+    this.rainG2 = ctx.createGain(); this.rainG2.gain.value = 0;
+    rs2.connect(this.rainF2); this.rainF2.connect(this.rainG2); this.rainG2.connect(this.amb);
+  }
+
+  setRain(v) {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    this.rainG.gain.setTargetAtTime(v * 0.22, t, 0.5);
+    this.rainG2.gain.setTargetAtTime(v * 0.3, t, 0.5);
   }
 
   // Positional looping fire sound

@@ -172,6 +172,17 @@ export class Animals {
     return out;
   }
 
+  // loud noise (gunshot): prey bolts, predators come to investigate
+  noise(pos, radius) {
+    for (const a of this.list) {
+      if (!a.alive) continue;
+      const d = a.pos.distanceTo(pos);
+      if (d > radius) continue;
+      if (a.S.aggressive) { if (d < radius * 0.5) { a.state = 'chase'; a.timer = 10; a.angry = 6; } }
+      else { a.state = 'flee'; a.timer = 6 + Math.random() * 4; }
+    }
+  }
+
   attachLoot(a, item) { if (a) a.extraLoot.push(item); }
 
   damage(a, dmg, point, dir, source) {
@@ -194,6 +205,7 @@ export class Animals {
     a.deathT = 0;
     G.audio.play('animal_die', { pos: a.pos, pitch: a.kind === 'bear' ? 0.5 : 1 });
     G.hud.toast(`Killed a ${a.kind}`, 'good');
+    G.stats.kills = (G.stats.kills || 0) + 1;
   }
 
   harvestCorpse(a, tool, point) {

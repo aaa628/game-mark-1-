@@ -30,6 +30,7 @@ TEXTURES = {
     'medieval_wood': ('build_door', '1k'),
     'rough_wood': ('build_twig', '1k'),
     'rusty_metal_02': ('rust', '1k'),
+    'dirty_concrete': ('concrete', '1k'),
 }
 # models: name -> resolution of their textures
 MODELS = {

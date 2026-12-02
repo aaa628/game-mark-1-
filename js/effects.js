@@ -208,7 +208,26 @@ export class Effects {
   }
 
   // ---------------------------------------------------- projectiles
+  muzzle(pos, dir) {
+    if (!this.flashLight) { this.flashLight = new THREE.PointLight(0xffb060, 0, 14, 2); G.scene.add(this.flashLight); }
+    this.flashLight.position.copy(pos); this.flashLight.intensity = 60; this.flashT = 0.06;
+    for (let i = 0; i < 6; i++) this.glow.spawn(pos.x + dir.x * 0.1 * i, pos.y + dir.y * 0.1 * i, pos.z + dir.z * 0.1 * i, dir.x * 2, dir.y * 2, dir.z * 2, 1, 0.75, 0.35, 0.18 - i * 0.02, 0.06, 0, 0);
+    for (let i = 0; i < 4; i++) this.smoke.spawn(pos.x, pos.y, pos.z, dir.x * 1.5 + (Math.random() - 0.5) * 0.4, 0.3 + Math.random() * 0.3, dir.z * 1.5 + (Math.random() - 0.5) * 0.4, 0.6, 0.6, 0.6, 0.25, 1.2, -0.1, 1.5, 3);
+  }
+
   fire_projectile(kind, origin, dir, speed, damage, item) {
+    if (kind === 'bullet') {
+      if (!this.tracerGeo) {
+        this.tracerGeo = new THREE.BoxGeometry(0.012, 0.012, 1.6).translate(0, 0, -0.8);
+        this.tracerMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
+      }
+      const mesh = new THREE.Mesh(this.tracerGeo, this.tracerMat);
+      mesh.position.copy(origin); mesh.lookAt(origin.clone().add(dir));
+      G.scene.add(mesh);
+      const p = { kind, mesh, pos: origin.clone(), vel: dir.clone().multiplyScalar(speed), damage, item: null, age: 0, stuck: false };
+      this.projectiles.push(p);
+      return p;
+    }
     const mesh = (kind === 'spear' ? this.spearProto : this.arrowProto).clone();
     mesh.position.copy(origin);
     mesh.traverse(o => { if (o.isMesh) o.castShadow = true; });
@@ -220,6 +239,7 @@ export class Effects {
   }
 
   update(dt) {
+    if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.flashLight.intensity = 0; }
     this.debris.update(dt); this.glow.update(dt); this.smoke.update(dt);
     const light = G.sky ? 0.12 + G.sky.daylight * 0.88 : 1;
     this.debris.mat.uniforms.uLight.value = light;
@@ -256,7 +276,7 @@ export class Effects {
       p.age += dt;
       if (p.stuck) continue;
       const prev = p.pos.clone();
-      p.vel.y -= 9.81 * dt * (p.kind === 'spear' ? 1.2 : 0.85);
+      p.vel.y -= 9.81 * dt * (p.kind === 'spear' ? 1.2 : p.kind === 'bullet' ? 0.5 : 0.85);
       p.vel.multiplyScalar(1 - 0.02 * dt);
       const step = p.vel.clone().multiplyScalar(dt);
       const len = step.length();
@@ -271,7 +291,7 @@ export class Effects {
       p.pos.add(step);
       p.mesh.position.copy(p.pos);
       p.mesh.lookAt(p.pos.clone().add(p.vel));
-      if (p.pos.y < -20 || p.age > 12) { G.scene.remove(p.mesh); this.projectiles.splice(i, 1); }
+      if (p.pos.y < -20 || p.age > (p.kind === 'bullet' ? 2.5 : 12)) { G.scene.remove(p.mesh); this.projectiles.splice(i, 1); }
       // water splash
       if (prev.y > 0 && p.pos.y <= 0) { this.splash(p.pos); G.audio.play('splash', { pos: p.pos, vol: 0.4 }); }
     }
@@ -284,6 +304,7 @@ export class Effects {
       G.animals.damage(c.ref, p.damage * (headshot ? 1.5 : 1), hit.point, dir, 'player');
       G.hud.hitMarker(headshot);
       G.audio.play('flesh', { pos: hit.point });
+      if (!p.item) return;
       // arrow may survive on the corpse
       if (Math.random() < 0.5) G.animals.attachLoot(c.ref, p.item.id === 'wooden_spear' ? p.item : G.inv.newItem(p.item.id, 1));
       else if (p.item.id === 'wooden_spear') G.animals.attachLoot(c.ref, p.item);
@@ -291,6 +312,14 @@ export class Effects {
     }
     if (c && c.kind === 'barrel') G.nature.hitBarrel(c.ref, p.damage * 0.5, hit.point);
     if (c && c.kind === 'crate') G.nature.hitCrate(c.ref, p.damage * 0.3, hit.point);
+    if (p.kind === 'bullet') {
+      const hard = !c || c.kind === 'node' || c.kind === 'boulder' || c.kind === 'barrel' || (c.kind === 'piece' && c.ref.tier !== 'wood' && c.ref.tier !== 'twig');
+      G.audio.play(hard ? 'ricochet' : 'arrow_hit', { pos: hit.point, vol: 0.7 });
+      G.fx.burst(hit.point, { count: 8, color: hit.terrain ? [0.45, 0.38, 0.28] : [0.55, 0.52, 0.48], speed: 3, size: 0.05, life: 0.6 });
+      if (hard) G.fx.burst(hit.point, { count: 6, color: [1, 0.8, 0.4], speed: 6, size: 0.03, life: 0.2, additive: true });
+      G.fx.dust(hit.point, 0.25);
+      return;
+    }
     G.audio.play('arrow_hit', { pos: hit.point });
     G.fx.burst(hit.point, { count: 5, color: [0.5, 0.45, 0.35], speed: 2, size: 0.05, life: 0.5 });
     const survive = p.item.id === 'wooden_spear' || Math.random() < 0.7;

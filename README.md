@@ -25,12 +25,20 @@ Then open <http://localhost:8000>. Any static host works too, for example GitHub
 | `1`–`6` / mouse wheel | Select hotbar slot |
 | `Left click` | Use / attack / place |
 | `Right click` | Draw bow / aim spear; **hold** with Building Plan or Hammer for the radial wheel |
-| `R` | Rotate building piece / deployable |
+| `R` | Rotate building piece / deployable · reload gun |
+| `M` | Island map |
+| `J` | Show/hide the survival journal |
 | `Esc` | Pause & settings |
 
 Inventory: drag to move, **right-drag** to move half a stack, **shift-click** to quick-move, **double-click** to use or wear, and drag outside the panels to drop. The item panel has a split slider and drop buttons.
 
 ## Features
+
+- **Weather**: clear skies, overcast, rain and thunderstorms with lightning and rolling thunder. Rain soaks you (cold!) unless you're under a roof, darkens the light and fog, and makes the ground wet and glossy.
+- **Progression**: build a **Workbench** to unlock advanced crafting. Mine **sulfur** nodes, smelt sulfur and metal in a furnace, collect **charcoal** from burning wood, and mix **gunpowder** for ammunition.
+- **Firearms**: **Eoka Pistol** (strike the flint until it fires), **Revolver** and **Crossbow**, with magazines, reloading (`R`), aiming down sights (`RMB`), recoil, muzzle flash, tracers and ricochets. Gunshots scare prey and draw predators.
+- **Abandoned Radio Station**: a monument with concrete bunkers, a 28 m radio mast with a blinking beacon, and military crates full of high-tier loot that restock over time.
+- **Map** (`M`), **survival journal** with 16 guided objectives (`J`), **berry bushes**, **save/continue** with autosave every minute, and sun **god rays** on High/Ultra.
 
 - **Graphics**: HDR rendering with multisampling, bloom, film-style colour grading (eye adaptation, split toning, vignette, grain), sky-driven image-based lighting and reflections, 4K shadows on Ultra, normal-mapped terrain, rocks with seamless texturing and moss, pine trees built from translucent needle branches, per-tree colour variation, and wind-blown grass and foliage. Pick Low/Medium/High/Ultra on the title screen or in the pause menu.
 
@@ -64,6 +72,11 @@ lib/addons/             three.js addons: post-processing, glTF loader (MIT)
 assets/                 photoscanned textures, foliage atlases and models (CC0, Poly Haven)
 tools/                  asset download + processing scripts
 js/main.js              boot + main loop
+js/weather.js           rain, storms, lightning, wet ground
+js/monument.js          Abandoned Radio Station
+js/map.js               island map
+js/journal.js           guided objectives
+js/save.js              save / continue
 js/assets.js            loads the photoscanned asset pack (textures, atlases, glTF models)
 js/post.js              post-processing (bloom, grading, tone mapping)
 js/textures.js          procedural tileable textures + normal maps

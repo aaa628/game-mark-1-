@@ -25,7 +25,7 @@ void main(){
 }`;
 const skyFrag = `
 uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uMoonDir;
-uniform float uNight; uniform float uTime; uniform float uSunVis; uniform float uCloudLight;
+uniform float uNight; uniform float uTime; uniform float uSunVis; uniform float uCloudLight; uniform float uCloud; uniform float uFlash;
 varying vec3 vDir;
 float hash3(vec3 p){ p = fract(p*0.3183099 + .1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -53,11 +53,14 @@ void main(){
     // clouds
     vec2 uv = d.xz / (h + 0.12) * 1.2 + vec2(uTime * 0.006, uTime * 0.002);
     float c = fbm(uv * 1.3);
-    c = smoothstep(0.48, 0.78, c) * smoothstep(0.0, 0.18, h);
+    c = smoothstep(0.48 - uCloud * 0.5, 0.78 - uCloud * 0.35, c) * smoothstep(0.0, 0.18, h);
     vec3 lit = mix(uHorizon * 1.15, vec3(1.0), 0.35) * uCloudLight + uSunCol * pow(sd, 4.0) * 0.35 * uSunVis;
-    vec3 cloudCol = mix(lit, uZenith * 0.6, smoothstep(0.6, 1.0, c) * 0.5);
-    col = mix(col, cloudCol, c * 0.85);
+    vec3 cloudCol = mix(lit, uZenith * 0.6, smoothstep(0.6, 1.0, c) * 0.5) * (1.0 - uCloud * 0.55);
+    col = mix(col, cloudCol, c * (0.85 + uCloud * 0.15));
   }
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(col, vec3(lum) * 0.85, uCloud * 0.6);
+  col += vec3(0.55, 0.6, 0.75) * uFlash * smoothstep(-0.1, 0.4, h);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -158,7 +161,7 @@ export class Sky {
     this.skyUniforms = {
       uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() },
       uSunDir: { value: this.sunDir }, uSunCol: { value: new THREE.Color(1, 0.9, 0.7) }, uMoonDir: { value: this.moonDir },
-      uNight: { value: 0 }, uTime: { value: 0 }, uSunVis: { value: 1 }, uCloudLight: { value: 1 },
+      uNight: { value: 0 }, uTime: { value: 0 }, uSunVis: { value: 1 }, uCloudLight: { value: 1 }, uCloud: { value: 0 }, uFlash: { value: 0 },
     };
     const skyMat = new THREE.ShaderMaterial({
       uniforms: this.skyUniforms, vertexShader: skyVert, fragmentShader: skyFrag,
@@ -294,7 +297,12 @@ export class Sky {
     this.hemi.color.copy(zen).lerp(new THREE.Color(0.6, 0.7, 0.9), 0.4);
     this.hemi.groundColor.setRGB(0.3, 0.26, 0.2).multiplyScalar(0.3 + day * 0.7);
     // most ambient light now comes from the sky environment map; the hemisphere fills the rest
-    this.hemi.intensity = 0.02 + 0.45 * day + 0.15 * sunset;
+    const W = G.weather || { cloud: 0, rain: 0, flash: 0 };
+    this.sun.intensity *= 1 - W.cloud * 0.78;
+    this.hemi.intensity = (0.02 + 0.45 * day + 0.15 * sunset) * (1 - W.cloud * 0.25) + W.flash * 1.5;
+    this.skyUniforms.uCloud.value = W.cloud;
+    this.skyUniforms.uFlash.value = W.flash;
+    this.weatherDim = 1 - W.cloud * 0.45;
     sunUniforms.uSunDir.value.copy(this.sunDir.y > -0.05 ? this.sunDir : this.moonDir);
     sunUniforms.uSunCol.value.copy(this.sun.color).multiplyScalar(this.sun.intensity / 3.4);
 
@@ -315,9 +323,12 @@ export class Sky {
     // fog
     const vd = G.settings.viewDist;
     const fog = G.scene.fog;
+    const W2 = G.weather || { cloud: 0, rain: 0 };
+    fogC.lerp(new THREE.Color(0.45, 0.48, 0.52).multiplyScalar(0.15 + day * 0.85), W2.cloud * 0.6);
     fog.color.copy(fogC);
     fog.near = lerp(2, 35, day) * vd;
-    fog.far = lerp(75, 430, smoothstep(-0.15, 0.25, e)) * vd;
+    fog.far = lerp(75, 430, smoothstep(-0.15, 0.25, e)) * vd * (1 - W2.rain * 0.55);
+    fog.near *= 1 - W2.rain * 0.6;
     this.fogColor = fogC;
 
     // water

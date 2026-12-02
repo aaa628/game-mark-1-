@@ -11,10 +11,15 @@ export const ITEMS = {
   rope: { name: 'Rope', cat: 'Resources', stack: 50, desc: 'A crafting component.' },
   leather: { name: 'Leather', cat: 'Resources', stack: 1000, desc: 'Harvested from animal corpses.' },
   animal_fat: { name: 'Animal Fat', cat: 'Resources', stack: 1000, desc: 'Harvested from animals. Used to build a furnace.' },
+  sulfur_ore: { name: 'Sulfur Ore', cat: 'Resources', stack: 1000, desc: 'Yellow ore from sulfur nodes. Smelt it in a furnace.' },
+  sulfur: { name: 'Sulfur', cat: 'Resources', stack: 1000, desc: 'Refined sulfur. Mix with charcoal to make gunpowder.' },
+  charcoal: { name: 'Charcoal', cat: 'Resources', stack: 1000, desc: 'Left over when wood burns in a campfire or furnace.' },
+  gunpowder: { name: 'Gun Powder', cat: 'Resources', stack: 1000, desc: 'Explosive powder for ammunition.' },
   // ---------- food ----------
   raw_meat: { name: 'Raw Meat', cat: 'Food', stack: 20, desc: 'Uncooked meat. Eating it raw can make you sick. Cook it in a campfire.', food: { hunger: 6, thirst: 0, health: -4 } },
   cooked_meat: { name: 'Cooked Meat', cat: 'Food', stack: 20, desc: 'Nicely cooked meat. Restores lots of food.', food: { hunger: 30, thirst: 2, health: 6 } },
   burnt_meat: { name: 'Burnt Meat', cat: 'Food', stack: 20, desc: 'Charred. Still edible, barely.', food: { hunger: 8, thirst: -3, health: 0 } },
+  berries: { name: 'Wild Berries', cat: 'Food', stack: 20, desc: 'Sweet and juicy. A little food and water.', food: { hunger: 7, thirst: 6, health: 1 } },
   mushroom: { name: 'Mushroom', cat: 'Food', stack: 10, desc: 'A small edible mushroom.', food: { hunger: 9, thirst: 3, health: 1 } },
   beans: { name: 'Can of Beans', cat: 'Food', stack: 10, desc: 'Canned food found in barrels and crates.', food: { hunger: 40, thirst: 6, health: 3 } },
   water_bottle: { name: 'Water Bottle', cat: 'Food', stack: 5, desc: 'Clean drinking water.', food: { hunger: 0, thirst: 35, health: 0 } },
@@ -27,7 +32,12 @@ export const ITEMS = {
   metal_pickaxe: { name: 'Salvaged Pickaxe', cat: 'Tools', stack: 1, desc: 'A metal pickaxe. Fast ore gathering.', tool: { damage: 22, tree: 0.3, ore: 1.6, flesh: 0.6, range: 2.3, swing: 0.8, hit: 0.45 }, cond: 350 },
   wooden_spear: { name: 'Wooden Spear', cat: 'Weapons', stack: 1, desc: 'Long reach melee weapon. Hold right click to aim and throw.', tool: { damage: 32, tree: 0.15, ore: 0.1, flesh: 0.7, range: 3.1, swing: 0.7, hit: 0.38, thrust: true }, throwable: true, cond: 150 },
   hunting_bow: { name: 'Hunting Bow', cat: 'Weapons', stack: 1, desc: 'Hold right click to draw, left click to fire. Uses Wooden Arrows.', bow: true, cond: 200 },
-  arrow: { name: 'Wooden Arrow', cat: 'Ammo', stack: 64, desc: 'Ammunition for the Hunting Bow.' },
+  arrow: { name: 'Wooden Arrow', cat: 'Ammo', stack: 64, desc: 'Ammunition for the Hunting Bow and Crossbow.' },
+  eoka: { name: 'Eoka Pistol', cat: 'Weapons', stack: 1, desc: 'A crude flintlock shotgun. Hold left click to strike the flint until it fires. Uses Handmade Shells.', gun: { ammo: 'handmade_shell', mag: 1, pellets: 10, damage: 11, spread: 0.07, speed: 160, rate: 0.5, reload: 2.2, flint: 0.35, recoil: 0.09, sound: 'eoka' }, cond: 80 },
+  revolver: { name: 'Revolver', cat: 'Weapons', stack: 1, desc: 'Six-shot revolver. R to reload, right click to aim. Uses Pistol Bullets.', gun: { ammo: 'pistol_ammo', mag: 6, pellets: 1, damage: 38, spread: 0.012, speed: 260, rate: 0.28, reload: 2.6, recoil: 0.05, sound: 'revolver' }, cond: 250 },
+  crossbow: { name: 'Crossbow', cat: 'Weapons', stack: 1, desc: 'Powerful, slow to reload. Fires Wooden Arrows. R to reload.', gun: { ammo: 'arrow', mag: 1, pellets: 1, damage: 72, spread: 0.002, speed: 80, rate: 0.4, reload: 2.8, recoil: 0.03, sound: 'crossbow', arrow: true }, cond: 200 },
+  handmade_shell: { name: 'Handmade Shell', cat: 'Ammo', stack: 64, desc: 'Crude shotgun shell for the Eoka.' },
+  pistol_ammo: { name: 'Pistol Bullet', cat: 'Ammo', stack: 128, desc: 'Ammunition for the Revolver.' },
   // ---------- medical ----------
   bandage: { name: 'Bandage', cat: 'Medical', stack: 5, desc: 'Stops bleeding and heals a little.', med: { heal: 12, bleed: true } },
   // ---------- clothing ----------
@@ -41,6 +51,7 @@ export const ITEMS = {
   campfire: { name: 'Camp Fire', cat: 'Items', stack: 1, desc: 'Cook food and keep warm. Burns wood.', deploy: 'campfire' },
   furnace: { name: 'Furnace', cat: 'Items', stack: 1, desc: 'Smelts Metal Ore into Metal Fragments. Burns wood.', deploy: 'furnace' },
   tool_cupboard: { name: 'Tool Cupboard', cat: 'Items', stack: 1, desc: 'Grants building privilege and stops nearby structures from decaying. Must be placed on a foundation or floor.', deploy: 'tool_cupboard' },
+  workbench: { name: 'Workbench Level 1', cat: 'Items', stack: 1, desc: 'Stand near it to craft advanced items: guns, ammo, gunpowder and metal tools.', deploy: 'workbench' },
   wood_box: { name: 'Wood Storage Box', cat: 'Items', stack: 1, desc: 'Stores 18 stacks of items.', deploy: 'wood_box' },
   sleeping_bag: { name: 'Sleeping Bag', cat: 'Items', stack: 1, desc: 'Respawn point. Choose it when you die.', deploy: 'sleeping_bag' },
 };
@@ -66,8 +77,15 @@ export const RECIPES = [
   { out: 'furnace', qty: 1, time: 8, cost: { stone: 200, wood: 100, animal_fat: 25 } },
   { out: 'wood_box', qty: 1, time: 4, cost: { wood: 150 } },
   { out: 'sleeping_bag', qty: 1, time: 5, cost: { cloth: 30 } },
-  { out: 'metal_hatchet', qty: 1, time: 8, cost: { wood: 100, metal_frags: 75, scrap: 10 } },
-  { out: 'metal_pickaxe', qty: 1, time: 8, cost: { wood: 100, metal_frags: 125, scrap: 10 } },
+  { out: 'workbench', qty: 1, time: 10, cost: { wood: 500, metal_frags: 100, scrap: 50 } },
+  { out: 'metal_hatchet', qty: 1, time: 8, cost: { wood: 100, metal_frags: 75, scrap: 10 }, wb: true },
+  { out: 'metal_pickaxe', qty: 1, time: 8, cost: { wood: 100, metal_frags: 125, scrap: 10 }, wb: true },
+  { out: 'gunpowder', qty: 10, time: 3, cost: { charcoal: 30, sulfur: 20 }, wb: true },
+  { out: 'handmade_shell', qty: 2, time: 3, cost: { gunpowder: 5, stone: 5 } },
+  { out: 'pistol_ammo', qty: 4, time: 3, cost: { gunpowder: 5, metal_frags: 10 }, wb: true },
+  { out: 'eoka', qty: 1, time: 8, cost: { wood: 75, metal_frags: 30, scrap: 15 }, wb: true },
+  { out: 'revolver', qty: 1, time: 12, cost: { metal_frags: 125, scrap: 40, rope: 1 }, wb: true },
+  { out: 'crossbow', qty: 1, time: 10, cost: { wood: 200, metal_frags: 75, rope: 2 }, wb: true },
   { out: 'water_bottle', qty: 1, time: 1, cost: { cloth: 2 }, needWater: true },
 ];
 
@@ -91,6 +109,20 @@ export const LOOT = {
     { id: 'bandage', min: 1, max: 2, p: 0.12 },
     { id: 'arrow', min: 3, max: 6, p: 0.1 },
   ],
+  military: [
+    { id: 'scrap', min: 15, max: 30, p: 1 },
+    { id: 'metal_frags', min: 50, max: 120, p: 0.8 },
+    { id: 'pistol_ammo', min: 8, max: 20, p: 0.45 },
+    { id: 'handmade_shell', min: 6, max: 12, p: 0.35 },
+    { id: 'gunpowder', min: 20, max: 50, p: 0.35 },
+    { id: 'sulfur', min: 30, max: 80, p: 0.3 },
+    { id: 'revolver', min: 1, max: 1, p: 0.12 },
+    { id: 'crossbow', min: 1, max: 1, p: 0.1 },
+    { id: 'eoka', min: 1, max: 1, p: 0.15 },
+    { id: 'bandage', min: 2, max: 4, p: 0.4 },
+    { id: 'beans', min: 1, max: 3, p: 0.35 },
+    { id: 'rope', min: 1, max: 3, p: 0.4 },
+  ],
   crate: [
     { id: 'scrap', min: 5, max: 12, p: 1 },
     { id: 'metal_frags', min: 20, max: 50, p: 0.6 },
@@ -102,6 +134,8 @@ export const LOOT = {
     { id: 'cloth', min: 10, max: 30, p: 0.3 },
     { id: 'burlap_shirt', min: 1, max: 1, p: 0.08 },
     { id: 'hunting_bow', min: 1, max: 1, p: 0.05 },
+    { id: 'pistol_ammo', min: 4, max: 8, p: 0.12 },
+    { id: 'eoka', min: 1, max: 1, p: 0.03 },
     { id: 'metal_hatchet', min: 1, max: 1, p: 0.04 },
     { id: 'metal_pickaxe', min: 1, max: 1, p: 0.04 },
   ],
@@ -275,6 +309,23 @@ function drawIcon(x, id) {
       x.fillStyle = '#777'; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; x.beginPath(); x.arc(32 + Math.cos(a) * 20, 46 + Math.sin(a) * 7, 5, 0, 7); x.fill(); }
       log(x, 32, 42, 30, 4, 0.5); log(x, 32, 42, 30, 4, -0.5);
       x.fillStyle = rgrad(x, 32, 30, 14, ['#fff3b0', '#ff9a20', 'rgba(255,60,0,0)']); x.beginPath(); x.arc(32, 30, 14, 0, 7); x.fill(); break;
+    case 'sulfur_ore': stoneBlob(x, 32, 34, 22, ['#c8b04a', '#8a7a2a', '#4a4020']);
+      x.fillStyle = '#f0e040'; for (const [a, b] of [[24, 30], [38, 26], [34, 42], [44, 36]]) { x.beginPath(); x.arc(a, b, 3, 0, 7); x.fill(); } break;
+    case 'sulfur': x.fillStyle = rgrad(x, 32, 36, 22, ['#fff6a0', '#e6d030', '#a08a10']); x.beginPath(); x.moveTo(10, 50); x.lineTo(32, 14); x.lineTo(54, 50); x.closePath(); x.fill(); break;
+    case 'charcoal': for (const [a, b] of [[22, 38], [40, 40], [32, 26]]) { x.fillStyle = rgrad(x, a, b, 12, ['#555', '#222', '#000']); x.fillRect(a - 10, b - 6, 20, 12); } break;
+    case 'gunpowder': x.fillStyle = rgrad(x, 32, 40, 22, ['#666', '#333', '#111']); x.beginPath(); x.ellipse(32, 42, 22, 12, 0, 0, 7); x.fill();
+      x.fillStyle = '#444'; for (let i = 0; i < 30; i++) { x.fillRect(12 + Math.random() * 40, 30 + Math.random() * 20, 2, 2); } break;
+    case 'berries': for (const [a, b] of [[24, 34], [36, 30], [30, 42], [42, 42], [20, 46]]) { x.fillStyle = rgrad(x, a, b, 8, ['#ff8a9a', '#c0182a', '#600010']); x.beginPath(); x.arc(a, b, 8, 0, 7); x.fill(); }
+      x.fillStyle = '#4a7a2a'; x.beginPath(); x.ellipse(40, 18, 10, 5, -0.5, 0, 7); x.fill(); break;
+    case 'handmade_shell': for (const o of [0, 16]) { x.fillStyle = '#b43a20'; x.fillRect(16 + o, 16, 12, 30); x.fillStyle = '#c9a040'; x.fillRect(16 + o, 44, 12, 6); } break;
+    case 'pistol_ammo': for (const o of [0, 12, 24]) { x.fillStyle = '#c9a040'; x.fillRect(14 + o, 26, 9, 24); x.fillStyle = '#9a7a50'; x.beginPath(); x.ellipse(18.5 + o, 26, 4.5, 8, 0, Math.PI, 0); x.fill(); } break;
+    case 'eoka': handle(x, 14, 52, 30, 40, 8); x.fillStyle = grad(x, 20, 20, 56, 30, ['#888', '#444']); x.save(); x.translate(36, 30); x.rotate(-0.5); x.fillRect(-6, -5, 30, 10); x.restore(); break;
+    case 'revolver': x.fillStyle = '#5a3a20'; x.save(); x.translate(20, 44); x.rotate(0.4); x.fillRect(-5, -4, 12, 20); x.restore();
+      x.fillStyle = grad(x, 14, 20, 56, 40, ['#aaa', '#555']); x.fillRect(16, 24, 38, 7); x.beginPath(); x.arc(24, 32, 8, 0, 7); x.fill(); x.fillStyle = '#333'; x.fillRect(16, 36, 10, 4); break;
+    case 'crossbow': handle(x, 32, 58, 32, 12, 6); x.strokeStyle = '#555'; x.lineWidth = 4; x.beginPath(); x.moveTo(10, 22); x.quadraticCurveTo(32, 8, 54, 22); x.stroke();
+      x.strokeStyle = '#ddd'; x.lineWidth = 1; x.beginPath(); x.moveTo(10, 22); x.lineTo(32, 30); x.lineTo(54, 22); x.stroke(); break;
+    case 'workbench': x.fillStyle = grad(x, 8, 20, 56, 52, ['#a0784a', '#6a4826']); x.fillRect(8, 24, 48, 10); x.fillRect(12, 34, 6, 20); x.fillRect(46, 34, 6, 20);
+      x.fillStyle = '#888'; x.fillRect(18, 16, 10, 8); x.fillStyle = '#c33'; x.fillRect(34, 18, 14, 6); break;
     case 'furnace':
       x.fillStyle = grad(x, 14, 10, 50, 56, ['#9a9a98', '#5a5a58']);
       x.beginPath(); x.moveTo(16, 56); x.lineTo(20, 14); x.lineTo(44, 14); x.lineTo(48, 56); x.closePath(); x.fill();

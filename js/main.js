@@ -18,6 +18,11 @@ import { Inventory, Crafting } from './inventory.js';
 import audio from './audio.js';
 import { Post } from './post.js';
 import { loadAssets } from './assets.js';
+import { Weather } from './weather.js';
+import { GameMap } from './map.js';
+import { Journal } from './journal.js';
+import { Monument } from './monument.js';
+import * as Save from './save.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -61,7 +66,7 @@ function applyQuality(q) {
   G.settings.quality = q;
   G.renderer.setPixelRatio(pixelRatioFor(q));
   G.renderer.setSize(innerWidth, innerHeight);
-  if (G.post) { G.post.bloom.enabled = q === 'high' || q === 'ultra'; G.post.resize(); }
+  if (G.post) { G.post.bloom.enabled = q === 'high' || q === 'ultra'; G.post.rays.enabled = q === 'high' || q === 'ultra'; G.post.resize(); }
   const res = q === 'ultra' ? 4096 : q === 'low' ? 1024 : 2048;
   const sun = G.sky.sun;
   if (sun.shadow.mapSize.x !== res) {
@@ -106,6 +111,7 @@ async function boot() {
   G.nature = new Nature();
   G.building = new Building();
   setLoad(0.85, 'Releasing wildlife…'); await tick();
+  G.monument = new Monument();
   G.animals = new Animals();
   G.player = new Player();
   G.vm = new ViewModel();
@@ -114,6 +120,9 @@ async function boot() {
   G.post.bloom.enabled = G.settings.quality === 'high' || G.settings.quality === 'ultra';
   G.hud = new HUD();
   G.ui = new UI();
+  G.weather = new Weather();
+  G.map = new GameMap();
+  G.journal = new Journal();
 
   // spawn on a beach with a rock and a torch
   const s = G.terrain.findBeachSpawn();
@@ -148,6 +157,21 @@ function bindMenus() {
       if (p && p.catch) p.catch(() => { });
     } catch (e) { /* ignore */ }
   };
+  if (Save.hasSave()) {
+    $('#continue-btn').classList.remove('hidden');
+    try { const d = JSON.parse(localStorage.getItem('washed-ashore-save-v1')); $('#save-info').textContent = `Saved game: day ${d.day}, ${new Date(d.savedAt).toLocaleString()}. Wake Up starts a new game.`; } catch (e) { }
+  }
+  $('#continue-btn').onclick = () => {
+    if (!Save.load()) { G.hud.toast('Save could not be loaded', 'warn'); return; }
+    audio.init(); audio.resume(); audio.setVolume(G.settings.volume);
+    G.started = true; G.paused = false;
+    $('#start-screen').classList.add('hidden');
+    G.vm.refresh(true); G.hud.refreshHotbar();
+    G.requestLock();
+    G.hud.toast(`Welcome back - day ${G.sky.day}`, 'info');
+  };
+  $('#save-btn').onclick = () => Save.save(true);
+  window.addEventListener('beforeunload', () => Save.save(false));
   $('#wake-btn').onclick = () => {
     audio.init(); audio.resume(); audio.setVolume(G.settings.volume);
     G.started = true; G.paused = false;
@@ -163,6 +187,7 @@ function bindMenus() {
     else if (G.started && !G.invOpen && !G.dead) {
       if (G.hud.radial) G.hud.closeRadial(false);
       G.paused = true; $('#pause-menu').classList.remove('hidden');
+      Save.save(false);
     }
   });
   $('#resume-btn').onclick = () => { $('#pause-menu').classList.add('hidden'); G.paused = false; G.requestLock(); };
@@ -217,8 +242,13 @@ function loop() {
   const running = G.started && (!G.paused || G.invOpen);
   if (running) {
     G.time += dt;
+    G.weather.update(dt);
     G.sky.update(dt, G.player.pos);
     G.player.update(dt);
+    G.journal.update(dt);
+    G.monument.update(dt);
+    G.map.update();
+    Save.tick(dt);
     G.nature.update(dt);
     G.animals.update(dt);
     G.building.update(dt);
